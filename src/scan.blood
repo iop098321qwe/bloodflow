@@ -5,6 +5,16 @@ priv struct Discovery {
     priv errors: Vec<str> = [],
 }
 
+priv fn io_reason(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "not found",
+        .Denied | .NotPermitted => "permission denied",
+        .NotDir => "not a directory",
+        .TimedOut => "timed out",
+        _ => "I/O error",
+    }
+}
+
 priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sys.Fs } {
     let result = Discovery {}
     let skip: Vec<str> = [
@@ -14,8 +24,8 @@ priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sy
     let seen: Set<str> = Set.new()
     for root in roots {
         let path = std.sys.Fs.resolve(root) catch {
-            std.sys.IoError { .. } => {
-                result.errors.push("cannot resolve $root")
+            std.sys.IoError { kind, .. } => {
+                result.errors.push("cannot resolve $root: ${io_reason(kind)}")
                 continue
             }
         }
@@ -25,8 +35,8 @@ priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sy
         let path = pending.pop() ?? ""
         if !seen.insert(path.clone()) { continue }
         let entries = std.sys.Fs.list(path) catch {
-            std.sys.IoError { .. } => {
-                result.errors.push("cannot list $path")
+            std.sys.IoError { kind, .. } => {
+                result.errors.push("cannot list $path: ${io_reason(kind)}")
                 continue
             }
         }
@@ -99,7 +109,25 @@ priv fn git_env() -> Vec<str> needs { std.sys.Env } {
 
 priv const GIT_TIMEOUT_SECONDS: u64 = 10
 
-priv struct ScanError { priv message: str = "Git could not inspect" }
+priv struct ScanError { priv message: str }
+
+priv fn expired(operation: str) -> ScanError {
+    ScanError { message: "git $operation timed out after ${GIT_TIMEOUT_SECONDS}s in" }
+}
+
+priv fn git_failure(operation: str, output: std.sys.Output) -> ScanError {
+    let status = match output.status {
+        .Code { code } => "exit $code",
+        .Signal { number } => "signal $number",
+        .Unknown => "unknown status",
+    }
+    // Keep one bounded line; both renderers escape control characters.
+    let end = output.stderr.find("\n") ?? output.stderr.len()
+    let limit = output.stderr.floor_char_boundary(std.num.min(end, 240))
+    let reason = output.stderr[0..limit].trim()
+    let detail = if reason.is_empty() { "" } else { ": $reason" }
+    ScanError { message: "git $operation ($status)$detail in" }
+}
 
 priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> str
         needs { std.sys.Process } fails { ScanError } {
@@ -113,14 +141,15 @@ priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> str
     ]
     for arg in args { cmd.args.push(arg.clone()) }
     std.sys.timeout(mut cmd, GIT_TIMEOUT_SECONDS * 1000000000)
-    let timeout = "git ${args[0]} timed out after ${GIT_TIMEOUT_SECONDS}s in"
     let result = std.sys.Process.run_status(cmd) catch {
-        std.sys.IoError { kind: .TimedOut, .. } => { fail ScanError { message: move timeout } },
-        std.sys.IoError { .. } => { fail ScanError {} }
+        std.sys.IoError { kind: .TimedOut, .. } => { fail expired(args[0]) },
+        std.sys.IoError { kind, .. } => {
+            fail ScanError { message: "cannot run git ${args[0]} (${io_reason(kind)}) in" }
+        }
     }
-    if result.timed_out { fail ScanError { message: move timeout } }
+    if result.timed_out { fail expired(args[0]) }
     if result.status is .Code { code: 0 } { return result.stdout.clone() }
-    fail ScanError {}
+    fail git_failure(args[0], result)
 }
 
 priv fn inspect(path: str, env: Vec<str>) -> Repo
@@ -130,13 +159,15 @@ priv fn inspect(path: str, env: Vec<str>) -> Repo
         "--untracked-files=all", "--ignore-submodules=dirty",
     ])?
     let repo = parse_status(path, text)
-    if repo.branch.is_empty() { fail ScanError {} }
+    if repo.branch.is_empty() { fail ScanError { message: "git status returned no branch in" } }
     if !text.starts_with("# branch.oid (initial)\n") {
         let stamp = git(path, env, [
             "log", "-1", "--format=%ct", "--no-show-signature", "--no-notes",
         ])?
         repo.last_commit = (try std.num.parse_u64(stamp.trim())).ok()
-        if repo.last_commit.is_none() { fail ScanError {} }
+        if repo.last_commit.is_none() {
+            fail ScanError { message: "git log returned an invalid commit time in" }
+        }
     }
     move repo
 }
