@@ -10,6 +10,7 @@ npm ci
 blood pkg fetch
 npm test
 npm run benchmark:scale
+npm run benchmark:refresh
 ```
 
 `npm test` runs Blood tests, checks all code, lints, builds the executable
@@ -67,6 +68,27 @@ The timer covers the program and JSON output, excluding fixture creation.
 Linux `/proc` supplies the scanner's resident high-water mark. Git child
 processes are excluded from memory measurements. Large working trees,
 slow disks and many untracked files can change these results.
+
+## Repeated dashboard refreshes
+
+`npm run benchmark:refresh` keeps one dashboard process open while it scans
+100 repositories. It adds and removes an untracked file before pressing
+`r`, then waits for the updated dirty count. After four warm-up refreshes,
+it samples `/proc` after each of 100 more refreshes. The integration suite
+also runs a shorter check with five repositories and 12 measured refreshes.
+
+On the same machine, resident memory went from 3,564 to 3,668 KiB, peaking
+at 3,984 KiB. All measured frames had seven file descriptors, six threads
+and no remaining child processes. The test fails on a changed descriptor
+or thread count, a lingering child, or more than 8 MiB of resident growth
+between the first and last samples. Small changes in memory use are normal.
+
+For a longer run with an existing binary:
+
+```sh
+BLOODFLOW_TEST_REPOS=10 BLOODFLOW_TEST_REFRESHES=1000 \
+  python3 tests/integration.py Scanner.test_refresh_resources
+```
 
 ## AI-assisted development notes
 
