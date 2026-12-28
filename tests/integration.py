@@ -391,6 +391,17 @@ class Scanner(unittest.TestCase):
         resize(5, 32, b"Resize")
         finish()
 
+    def test_shortcuts_restore_selection(self):
+        init(self.root / "first")
+        init(self.root / "second")
+        _, _, expect, finish = self.dashboard()
+        expect(b"? help")
+        expect(b"Keyboard shortcuts", b"j?")
+        expect(b"Keyboard shortcuts", b"\rk")
+        view = expect(b"> second", b"?")
+        self.assertNotIn(b"Keyboard shortcuts", view)
+        finish()
+
     def test_refresh_recovers_selected_checkout(self):
         first = init(self.root / "app-one")
         second = init(self.root / "app-two")
