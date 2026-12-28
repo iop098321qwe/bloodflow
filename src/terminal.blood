@@ -74,7 +74,7 @@ priv fn target_at(rows: str, path: str) -> str {
 
 priv struct Launcher {
     priv tmux: str,
-    priv lazygit: str,
+    priv lazygit: Option<str> = .None,
 }
 
 priv fn Launcher.run(tools: Launcher, move args: Vec<str>) -> Option<str>
@@ -134,7 +134,7 @@ priv fn rollback(tools: Launcher, project: ProjectSession, pane: str) needs { st
     for row in targets {
         if row != shell && row != window { return }
     }
-    if targets.contains(window) {
+    if pane != project.initial_pane && targets.contains(window) {
         let _ = tools.run(["kill-pane", "-t", pane.clone()])
     }
     if targets.contains(shell) {
@@ -142,38 +142,63 @@ priv fn rollback(tools: Launcher, project: ProjectSession, pane: str) needs { st
     }
 }
 
-priv fn git_pane(tools: Launcher, id: str, path: str) -> str needs { std.sys.Process } {
+priv fn project_pane(tools: Launcher, project: ProjectSession, path: str) -> str
+        needs { std.sys.Process } {
+    // A new session already has a shell. It may still be starting.
+    if tools.lazygit.is_none() && !project.initial_pane.is_empty() {
+        return project.initial_pane.clone()
+    }
+    let command = if tools.lazygit.is_some() {
+        "#{==:#{pane_current_command},lazygit}"
+    } else {
+        // Leave panes running editors, builds or the dashboard alone.
+        let shell = "#{==:#{pane_current_command},#{b:default-shell}}"
+        let common = "#{m/r:^(sh|bash|dash|zsh|fish|ksh|tcsh|nu)$,#{pane_current_command}}"
+        "#{||:$shell,$common}"
+    }
     let panes = tools.run([
-        "list-panes", "-s", "-t", id.clone(), "-F", "$PANE_TARGET #{pane_current_path}",
-        "-f", "#{&&:#{==:#{pane_dead},0},#{==:#{pane_current_command},lazygit}}",
+        "list-panes", "-s", "-t", project.id.clone(), "-F", "$PANE_TARGET #{pane_current_path}",
+        "-f", "#{&&:#{==:#{pane_dead},0},$command}",
     ]) ?? ""
     let existing = target_at(panes, path)
     if !existing.is_empty() { return move existing }
-    // Multiple command arguments make tmux exec Lazygit directly, without a shell.
-    let created = tools.run([
-        "new-window", "-dP", "-t", "$id:", "-F", PANE_TARGET, "-n", "lazygit",
-        "-c", tmux_dir(path), "--", tools.lazygit.clone(), "-p", ".",
-    ]) ?? ""
+    let name = if tools.lazygit.is_some() { "lazygit" } else { "terminal" }
+    let args: Vec<str> = [
+        "new-window", "-dP", "-t", "${project.id}:", "-F", PANE_TARGET,
+        "-n", move name, "-c", tmux_dir(path),
+    ]
+    if tools.lazygit is .Some(program) {
+        // Multiple arguments make tmux exec Lazygit directly, without a shell.
+        args.push("--")
+        args.push(program.clone())
+        args.push("-p")
+        args.push(".")
+    }
+    let created = tools.run(move args) ?? ""
     created.trim()
 }
 
-priv fn launch(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn launch(path: str, action: Action) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let .Some(program) = std.sys.which("tmux", .AllowScripts) else {
         return "Cannot find tmux on PATH. Install tmux to open a session."
     }
-    let .Some(lazygit) = std.sys.which("lazygit", .AllowScripts) else {
-        return "Cannot find lazygit on PATH. Install Lazygit to open the Git window."
+    let tools = Launcher { tmux: move program }
+    if action is .Open {
+        tools.lazygit = std.sys.which("lazygit", .AllowScripts)
+        if tools.lazygit.is_none() {
+            return "Cannot find lazygit on PATH. Install Lazygit to open the Git window."
+        }
     }
     if path.contains("\n") || path.contains("\r") { return "tmux needs a single-line path" }
     if !(std.sys.Fs.exists(std.path.join(path, ".git")) ?? false) {
         return "Checkout unavailable. Press r to refresh."
     }
-    let tools = Launcher { tmux: move program, lazygit: move lazygit }
     let project = project_session(tools, path)
     if project.id.is_empty() { return "Cannot create tmux session" }
-    let pane = git_pane(tools, project.id, path)
-    let message = if pane.is_empty() { "Cannot open Lazygit window" }
-        else { focus_pane(tools, pane) }
+    let pane = project_pane(tools, project, path)
+    let message = if pane.is_empty() {
+        if action is .Terminal { "Cannot open terminal window" } else { "Cannot open Lazygit window" }
+    } else { focus_pane(tools, pane) }
     if !message.is_empty() { rollback(tools, project, pane) }
     move message
 }
@@ -262,8 +287,8 @@ priv fn dashboard(move opt: Options) -> u8
             std.sys.Stdio.eprintln("bloodflow: terminal I/O failed")
             return 1
         }
-        if action is .Open {
-            state.notice = launch(state.rows[state.selected].path)
+        if action is .Open || action is .Terminal {
+            state.notice = launch(state.rows[state.selected].path, action)
         } else {
             return 0
         }

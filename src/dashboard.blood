@@ -14,7 +14,7 @@ priv struct Dashboard {
 }
 
 @derive(Copy)
-priv enum Action { Stay, Refresh, Quit, Open, CopyPath, Error }
+priv enum Action { Stay, Refresh, Quit, Open, Terminal, CopyPath, Error }
 
 priv fn too_small(cols: u64, height: u64) -> bool { cols < 44 || height < 9 }
 
@@ -99,9 +99,9 @@ priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
             state.selected = state.rows.len() - 1
         } else if code == 'y' {
             return .CopyPath
-        } else if code == terminal.KEY_ENTER {
+        } else if code == terminal.KEY_ENTER || code == 't' {
             state.preferred_path = state.rows[state.selected].path.clone()
-            return .Open
+            return if code == 't' { .Terminal } else { .Open }
         } else {
             return .Stay
         }
@@ -137,7 +137,7 @@ priv fn shortcuts(mut out: str, width: u64, height: u64) {
         " g/G or Home/End  First/last repository",
         " / Search   Enter apply   Esc clear",
         " d Dirty only   s Sort   r Refresh",
-        " Enter  Open Lazygit in tmux",
+        " Enter  Lazygit    t  Project terminal",
         " y      Copy repository path",
         " ? or Esc close       q or Ctrl+C quit",
     ]
@@ -212,7 +212,7 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     } else {
         line(mut out, "1", " j/k move  / find  d dirty  s sort  r scan", width)
     }
-    out.push(clip(" Enter Lazygit in tmux   ? help   q quit", width))
+    out.push(clip(" Enter Lazygit  t terminal  ? help  q quit", width))
     if state.showing_help {
         out.push("\x1b[K")
         shortcuts(mut out, width, height)
