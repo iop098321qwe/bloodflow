@@ -6,6 +6,12 @@ Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
 configuration, including any automatic fetch settings.
 
+## Arch Linux
+
+Starting with `v0.0.1`, use the [Arch installation guide](https://github.com/iop098321qwe/bloodflow/blob/main/docs/packaging.md)
+to verify the signing key and install either package from GitHub Releases
+or the BloodFlow pacman repository. AUR publication is disabled.
+
 ## Try it
 
 From the repository root, build with [Blood](https://blood-lang.org)
