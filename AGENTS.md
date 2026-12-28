@@ -51,6 +51,7 @@ Check manifests and scripts before changing a workflow.
 - `.husky/commit-msg`: invoke Commitlint on the proposed message.
 - `.versionrc.cjs`: release section mappings and hidden types.
 - `AGENTS.md`: repository instructions.
+- `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
@@ -82,6 +83,7 @@ Check manifests and scripts before changing a workflow.
 - `src/terminal.blood`: terminal lifecycle, refresh and tmux project launch.
 - `tests/benchmark.py`: Linux speed and memory measurements.
 - `tests/integration.py`: temporary Git fixtures and pseudo-terminal tests.
+- `todo.txt`: user-managed tasks, off limits to agents.
 - `workspace.blood`: compiler pin and package location.
 - `zensical.toml`: documentation site settings and navigation.
 
