@@ -473,8 +473,8 @@ class Scanner(unittest.TestCase):
                 capture_output=True, text=True, timeout=3,
             ).stdout.strip()
 
-        def start(*args):
-            proc = subprocess.Popen(args, env=env, cwd=self.root,
+        def start(*args, **overrides):
+            proc = subprocess.Popen(args, env=env | overrides, cwd=self.root,
                                     stdin=slave, stdout=slave, stderr=slave)
             self.addCleanup(proc.wait, 3)
             self.addCleanup(proc.kill)
@@ -490,16 +490,16 @@ class Scanner(unittest.TestCase):
                         return
             self.fail(f"expected {marker!r}: {data[-500:]!r}")
 
-        def focused(path):
+        def focused(path, command="lazygit"):
             end = time.monotonic() + 6
             while time.monotonic() < end:
                 if select.select([master], [], [], 0.05)[0]:
                     os.read(master, 65536)
                 client = tmux("list-clients", "-F", "#{session_name} #{pane_id} "
                               "#{pane_current_command} #{pane_current_path}", check=False)
-                if client.endswith(f" lazygit {path}"):
+                if client.endswith(f" {command} {path}"):
                     return client.split(" ", 2)[:2]
-            self.fail(f"expected focused Lazygit in {path}, got {client!r}")
+            self.fail(f"expected focused {command} in {path}, got {client!r}")
 
         def stop_server():
             # kill-server returns before Lazygit finishes writing its state.
@@ -539,6 +539,35 @@ class Scanner(unittest.TestCase):
         os.write(master, b"q")
         self.assertEqual(standalone.wait(timeout=3), 0)
 
+        # The terminal shortcut only needs Git and tmux. Start one shell and
+        # reuse it on the next visit, even when another window is busy.
+        terminal = init(self.root / "shell only")
+        for binary in ("git", "tmux"):
+            (self.root / binary).symlink_to(shutil.which(binary))
+        standalone = start(BIN, "--tui", terminal, PATH=str(self.root))
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"t")
+        shell_name, shell_id = focused(terminal, "sh")
+        self.assertEqual(shell_name, "shell-only")
+        self.assertEqual(tmux("list-panes", "-s", "-t", shell_name, "-F", "#{pane_id}"), shell_id)
+        tmux("detach-client", "-s", shell_name)
+        wait_for(b"BLOODFLOW")
+        tmux("respawn-pane", "-k", "-t", shell_id, "-c", terminal, "--", "/bin/sleep", "60")
+        os.write(master, b"t")
+        new_shell = focused(terminal, "sh")
+        self.assertEqual(new_shell[0], shell_name)
+        self.assertNotEqual(new_shell[1], shell_id)
+        tmux("detach-client", "-s", shell_name)
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"t")
+        self.assertEqual(focused(terminal, "sh"), new_shell)
+        self.assertEqual(tmux("display-message", "-p", "-t", shell_id,
+                              "#{pane_current_command}"), "sleep")
+        tmux("detach-client", "-s", shell_name)
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"q")
+        self.assertEqual(standalone.wait(timeout=3), 0)
+
         # A manually named project session can have a shell named "lazygit".
         # Keep that process running and create exactly one real Lazygit window.
         shell = tmux("new-session", "-dP", "-s", "manual", "-c", existing,
@@ -563,6 +592,11 @@ class Scanner(unittest.TestCase):
         wait_for(b"BLOODFLOW")
         os.write(master, b"\r")
         self.assertEqual(focused(first), [session, pane])
+        self.assertEqual(tmux("list-windows", "-t", session, "-F", "#{window_id}").count("@"), 2)
+        tmux("switch-client", "-t", "dashboard")
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"t")
+        self.assertEqual(focused(first, "sh")[0], session)
         self.assertEqual(tmux("list-windows", "-t", session, "-F", "#{window_id}").count("@"), 2)
         tmux("switch-client", "-t", "dashboard")
         wait_for(b"BLOODFLOW")

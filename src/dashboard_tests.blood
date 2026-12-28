@@ -18,6 +18,7 @@ test "dashboard preserves focus across sorting and bounds navigation" {
     let _ = key(mut state, 's', 0)
     assert state.selected == 0 && state.rows[0].name == "beta"
     assert key(mut state, 'e', 0) is .Stay
+    assert key(mut state, 't', 0) is .Terminal
     assert key(mut state, terminal.KEY_ENTER, 0) is .Open
     let _ = key(mut state, 'd', 0)
     assert state.rows.len() == 1 && state.rows[0].name == "alpha"
@@ -31,6 +32,7 @@ test "search captures shortcuts, matches a branch and handles empty results" {
     assert state.rows.len() == 1 && state.rows[0].name == "beta"
     assert key(mut state, 'q', 0) is .Stay
     assert state.rows.is_empty()
+    assert key(mut state, 't', 0) is .Stay
     assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
     assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
     let _ = key(mut state, terminal.KEY_ESCAPE, 0)
@@ -57,7 +59,7 @@ test "refresh remembers a missing checkout until the user navigates" {
 test "rendering handles tiny terminals and wide characters" {
     let state = sample()
     assert frame(state, 80, 24).contains("alpha")
-    assert frame(state, 80, 24).contains("Enter Lazygit in tmux")
+    assert frame(state, 44, 9).contains("Enter Lazygit  t terminal")
     for cols in [44u64, 80u64, 100u64] {
         assert frame(state, cols, 16).contains("AGE")
         assert frame(state, cols, 16).contains("never")
@@ -78,7 +80,7 @@ test "rendering handles tiny terminals and wide characters" {
 test "shortcut help is modal and question marks remain searchable" {
     let state = sample()
     let _ = key(mut state, 'j', 0)
-    for code in "?dsk/".chars() { assert key(mut state, code, 0) is .Stay }
+    for code in "?dsk/ty".chars() { assert key(mut state, code, 0) is .Stay }
     assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
     assert state.showing_help && !state.editing && state.selected == 1
     assert !state.opt.dirty_only && !state.opt.activity
