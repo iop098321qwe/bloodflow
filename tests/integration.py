@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import signal
@@ -56,6 +57,17 @@ class Scanner(unittest.TestCase):
 
     def rows(self, *args, **env):
         return json.loads(self.cli("--json", *args, **env).stdout)
+
+    def test_version_matches_package_without_git_or_checkout(self):
+        manifest = (BIN.parent / "src/package.blood").read_text()
+        version = re.search(r'^\s*version: "([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.M)[1]
+        result = self.cli("--version", PATH=str(self.root), BLOODFLOW_ROOT="/missing")
+        self.assertEqual(result.stdout, f"bloodflow {version}\n")
+        self.assertEqual(result.stderr, "")
+        self.assertIn("--version", self.cli("--help").stdout)
+        self.assertEqual(self.cli("--version", "--json", status=2).stdout, "")
+        init(self.root / "--version")
+        self.assertEqual(self.rows("--", "--version")[0]["name"], "--version")
 
     def test_discovery(self):
         project = init(self.root / "one project")
