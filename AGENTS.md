@@ -102,6 +102,7 @@ Check manifests and scripts before changing a workflow.
 - `git log --oneline --decorate -5`: inspect recent commit history.
 - `blood build bloodflow.main -o ./bloodflow`: build from the workspace root.
 - `./bloodflow --json .`: inspect the current checkout.
+- `./bloodflow --version`: check the version embedded in the executable.
 - `npm run benchmark`: compare sequential and four-worker scans.
 
 ## Testing
@@ -120,6 +121,8 @@ Check manifests and scripts before changing a workflow.
 
 - Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker
   and GnuPG. Keep signing secrets out of builds and pull requests.
+- Match `VERSION` in `src/cli.blood` to `src/package.blood`, `package.json`
+  and `package-lock.json` before running release checks.
 - Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when `PUBLISH_PAGES=true`. See
   `docs/packaging.md` for AUR activation and release recovery.
