@@ -58,6 +58,74 @@ class Scanner(unittest.TestCase):
     def rows(self, *args, **env):
         return json.loads(self.cli("--json", *args, **env).stdout)
 
+    def test_default_table_and_json_contract(self):
+        repo = init(self.root / "example", commit=False)
+        result = self.cli()
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout, (
+            "REPOSITORY  BRANCH  CHANGED  UNTRACKED  AHEAD  BEHIND  AGE    PATH\n"
+            f"example     main    0        0          -      -       never  {repo}\n"
+        ))
+        # The default stays a one-shot table even with interactive descriptors.
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        subprocess.run([BIN], cwd=self.root, env=ENV, stdin=slave, stdout=slave,
+                       stderr=slave, check=True, timeout=4)
+        table = b""
+        while select.select([master], [], [], 0)[0]:
+            table += os.read(master, 65536)
+        self.assertEqual(table.replace(b"\r\n", b"\n"), result.stdout.encode())
+        result = self.cli("--json", "--jobs", "32", ".", BLOODFLOW_ROOT="/missing")
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        self.assertTrue(result.stdout.endswith("\n"))
+        self.assertEqual(json.loads(result.stdout), [{
+            "name": "example", "path": str(repo), "branch": "main",
+            "changed": 0, "untracked": 0, "ahead": None, "behind": None,
+            "last_commit": None,
+        }])
+        partial = self.cli("--json", ".", "missing", status=1)
+        self.assertEqual(partial.stdout, result.stdout)
+        self.assertIn("missing", partial.stderr)
+        self.assertEqual(self.cli("--dirty").stdout, "No matching repositories.\n")
+        self.assertEqual(self.cli("--dirty", "--json").stdout, "[]\n")
+
+    def test_usage_errors_only_write_stderr(self):
+        cases = [
+            (["--sort", "recent"], "--sort expects name or activity"),
+            (["--jobs", "33"], "--jobs expects 1 to 32"),
+            (["--jobs", "18446744073709551616"], "--jobs expects 1 to 32"),
+            (["--stale", "-1"], "--stale expects a nonnegative integer"),
+            (["--tui", "--refresh", "3601"], "--refresh expects 1 to 3600 seconds"),
+            (["--refresh", "5"], "--refresh requires --tui"),
+            (["--tui", "--json"], "choose either --json or --tui"),
+            (["--exclude"], "--exclude needs a value"),
+            (["--unknown\n\x1b"], "unknown option: --unknown??"),
+            ([""], "empty root"),
+        ]
+        for args, message in cases:
+            with self.subTest(arguments=args):
+                result = self.cli(*args, status=2)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, f"bloodflow: {message}. Try --help.\n")
+        result = self.cli("--tui", status=2)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "bloodflow: --tui requires an interactive terminal\n")
+        self.assertEqual(self.cli("-h").stdout, self.cli("--help").stdout)
+
+    def test_output_failures_exit_one(self):
+        reader, writer = os.pipe()
+        os.close(reader)
+        self.addCleanup(os.close, writer)
+        with open("/dev/full", "wb") as full:
+            for args in ([], ["--json"], ["--help"], ["--version"], ["--doctor"]):
+                for out in (writer, full):
+                    with self.subTest(arguments=args, stdout=out):
+                        result = subprocess.run([BIN, *args], cwd=self.root, env=ENV,
+                                                stdout=out, stderr=subprocess.PIPE, timeout=4)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+
     def test_version_matches_package_without_git_or_checkout(self):
         manifest = (BIN.parent / "src/package.blood").read_text()
         version = re.search(r'^\s*version: "([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.M)[1]
