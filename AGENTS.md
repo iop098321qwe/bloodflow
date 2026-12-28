@@ -34,6 +34,8 @@ Check manifests and scripts before changing a workflow.
 - `BLOODFLOW_ROOT` optionally supplies a default scan directory.
 - Project launching and its integration test require tmux and Lazygit
   on PATH. Inside tmux, switch clients instead of nesting sessions.
+- Path copying uses wl-copy or xclip. Test with isolated stand-ins so
+  dashboard tests leave the user's clipboard intact.
 
 ## Repository Overview
 
