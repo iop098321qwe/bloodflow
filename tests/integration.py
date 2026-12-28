@@ -131,6 +131,20 @@ class Scanner(unittest.TestCase):
         self.assertNotIn("\x1b", self.cli().stdout)
         self.assertEqual(before, (index.read_bytes(), index.stat().st_mtime_ns))
 
+    def test_unicode_paths_remain_exact_in_json(self):
+        name = "春\u202eproject\u2028one\u2069"
+        repo = init(self.root / name)
+        git(repo, "switch", "-qc", "feature/été")
+        row, = self.rows()
+        self.assertEqual((row["name"], row["path"]), (name, str(repo)))
+        table = self.cli().stdout
+        self.assertEqual(len(table.splitlines()), 2)
+        self.assertIn("春?project?one?", table)
+        _, _, expect, finish = self.dashboard()
+        expect("春?project?one?".encode())
+        expect(b"1/1", "/été\r".encode())
+        finish()
+
     def test_activity_and_diverged_local_upstream(self):
         init(self.root / "a", commit=False)
         init(self.root / "b")
@@ -272,7 +286,7 @@ class Scanner(unittest.TestCase):
     def test_tmux_projects(self):
         """Use real clients, with a private socket, HOME and offline Lazygit."""
         first = init(self.root / "one/shared repo")
-        second = init(self.root / "two/shared repo")
+        second = init(self.root / "春 #{session_name} $HOME 'two'/shared repo;")
         existing = init(self.root / "third repo")
         env = {k: v for k, v in ENV.items()
                if not k.startswith(("TMUX", "XDG_", "LG_", "LAZYGIT_"))}
@@ -377,8 +391,9 @@ class Scanner(unittest.TestCase):
 
         # Launch from a real tmux client; focus an existing pane, then a namesake.
         tmux("select-window", "-t", f"{session}:terminal")
+        # Let BloodFlow discover the semicolon; tmux would parse it here.
         start("tmux", "new-session", "-s", "dashboard", "--",
-              BIN, "--tui", first, second)
+              BIN, "--tui", first, second.parent)
         wait_for(b"BLOODFLOW")
         os.write(master, b"\r")
         self.assertEqual(focused(first), [session, pane])
