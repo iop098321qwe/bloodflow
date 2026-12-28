@@ -314,8 +314,7 @@ class Scanner(unittest.TestCase):
                 self.assertFalse(termios.tcgetattr(slave)[3] & termios.ICANON)
                 finish(event)
 
-    def test_failed_launch_only_rolls_back_own_session(self):
-        repo = init(self.root / "project")
+    def private_tmux(self):
         real = shutil.which("tmux")
         env = {k: v for k, v in ENV.items()
                if not k.startswith(("TMUX", "XDG_", "LG_", "LAZYGIT_"))}
@@ -327,6 +326,40 @@ class Scanner(unittest.TestCase):
                                   capture_output=True, text=True).stdout.strip()
 
         self.addCleanup(tmux, "kill-server")
+        return tmux
+
+    def test_tmux_indicators_use_checkout_paths_once_per_scan(self):
+        first = init(self.root / "one/shared")
+        second = init(self.root / "two/shared")
+        tmux = self.private_tmux()
+        tmux("new-session", "-ds", "arbitrary", "-c", first)
+        tmux("new-window", "-dt", "arbitrary:", "-c", second)
+        multiline = self.root / "other\n" / second.relative_to("/")
+        multiline.mkdir(parents=True)
+        tmux("new-session", "-ds", "multiline", "-c", multiline)
+        wrapper = self.root / "tmux"
+        wrapper.write_text('#!/bin/sh\necho "$1" >> "$HOME/calls"\n'
+                           f'exec "{shutil.which("tmux")}" "$@"\n')
+        wrapper.chmod(0o755)
+        env = dict(PATH=f"{self.root}:{ENV['PATH']}", HOME=str(self.root))
+        calls = self.root / "calls"
+        self.assertEqual(len(self.rows(**env)), 2)
+        self.assertFalse(calls.exists())
+        _, _, expect, finish = self.dashboard(**env)
+        expect(b"T> shared")
+        view = expect(b"T  shared", b"j")
+        self.assertNotIn(b"T> shared", view)
+        self.assertEqual(calls.read_text().splitlines(), ["list-panes"])
+        tmux("kill-session", "-t", "arbitrary")
+        view = expect(b"> shared", b"r")
+        self.assertNotIn(b"T  shared", view)
+        self.assertEqual(calls.read_text().splitlines(), ["list-panes"] * 2)
+        finish()
+
+    def test_failed_launch_only_rolls_back_own_session(self):
+        repo = init(self.root / "project")
+        real = shutil.which("tmux")
+        tmux = self.private_tmux()
         # Keep another session alive so missing sessions are observable.
         tmux("new-session", "-ds", "other")
         wrapper = self.root / "tmux"
