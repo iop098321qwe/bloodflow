@@ -72,6 +72,46 @@ class Scanner(unittest.TestCase):
         self.assertEqual(self.rows("--dirty"), rows[2:])
         self.assertIn("REPOSITORY", self.cli().stdout)
 
+    def test_submodule_and_aliased_roots(self):
+        parent = init(self.root / "parent")
+        source = init(self.root / "source")
+        git(parent, "-c", "protocol.file.allow=always", "submodule", "add",
+            "-q", str(source), "child")
+        git(parent, "commit", "-qm", "track child")
+        child = parent / "child"
+        alias = self.root / "alias"
+        alias.symlink_to(parent)
+        (child / "file").write_text("local changes\n")
+        rows = self.rows(parent, alias, child)
+        self.assertEqual([(r["path"], r["changed"]) for r in rows],
+                         [(str(child), 1), (str(parent), 0)])
+        git(child, "commit", "-qam", "advance child")
+        self.assertEqual([r["path"] for r in self.rows("--dirty", alias)],
+                         [str(parent)])
+
+    def test_unavailable_roots_and_broken_checkout(self):
+        repo = init(self.root / "healthy")
+        git(repo, "branch", "upstream")
+        git(repo, "branch", "--set-upstream-to=upstream")
+        git(repo, "branch", "-D", "upstream")
+        git(self.root, "init", "--bare", "-q", "bare.git")
+        broken = init(self.root / "broken")
+        (broken / ".git/HEAD").write_text("invalid\n")
+        roots = [".", repo / "file"]
+        if os.geteuid():
+            denied = self.root / "denied"
+            denied.mkdir(mode=0)
+            self.addCleanup(denied.chmod, 0o700)
+        result = self.cli("--json", *roots, status=1)
+        row, = json.loads(result.stdout)
+        self.assertEqual(row["name"], "healthy")
+        self.assertIsNone(row["ahead"])
+        self.assertIsNone(row["behind"])
+        self.assertIn("broken", result.stderr)
+        self.assertIn(str(repo / "file"), result.stderr)
+        if os.geteuid():
+            self.assertIn("denied", result.stderr)
+
     def test_dirty_counts_and_no_writes(self):
         repo = init(self.root / 'x "quoted"\n\x1b[31m')
         git(repo, "mv", "file", "renamed")
