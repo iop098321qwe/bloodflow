@@ -107,6 +107,7 @@ Check manifests and scripts before changing a workflow.
 - `./bloodflow --version`: check the version embedded in the executable.
 - `npm run benchmark`: compare sequential and four-worker scans.
 - `npm run benchmark:scale`: check 100, 250, 500 and 1,000 repositories.
+- `npm run benchmark:refresh`: monitor 100 refreshes of 100 repositories.
 
 ## Testing
 
