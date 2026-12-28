@@ -141,6 +141,8 @@ priv fn session(mut h: terminal.Host, mut state: Dashboard) -> Action
         let n = h.read(input.wait_deadline(next_scan), mut buffer)
         if n < 0 { return .Error }
         pending.push_bytes(buffer[0..n.to_u64()])
+        let current = h.size()
+        let hidden = too_small(current.ws_col.to_u64(), current.ws_row.to_u64())
         let now = h.now()
         loop {
             let event = if h.last_read_was_report() {
@@ -150,6 +152,10 @@ priv fn session(mut h: terminal.Host, mut state: Dashboard) -> Action
             }
             if event is .None { break }
             if event is .Key { code, mods, kind, .. } && kind != terminal.KEY_RELEASE {
+                if hidden {
+                    if code == 'q' || quit_key(code, mods) { return .Quit }
+                    continue
+                }
                 let action = key(mut state, code, mods)
                 match action {
                     .Refresh => { next_scan = 0 },

@@ -6,6 +6,7 @@ from pathlib import Path
 import pty
 import select
 import shutil
+import signal
 import subprocess
 import tempfile
 import termios
@@ -195,20 +196,19 @@ class Scanner(unittest.TestCase):
         pid = int((self.root / "pid").read_text())
         self.assertFalse(Path(f"/proc/{pid}").exists())
 
-    def test_dashboard(self):
-        """Keep the dashboard usable even when tmux is missing."""
-        init(self.root / "alpha")
-        beta = init(self.root / "beta project")
-        (beta / "new").touch()
-        (self.root / "git").symlink_to(shutil.which("git"))
-        env = ENV | dict(PATH=str(self.root), TERM="xterm-256color")
+    def dashboard(self, *args, refresh=3600, **overrides):
+        env = {k: v for k, v in ENV.items() if not k.startswith("TMUX")}
+        env.update(TERM="xterm-256color", HOME=str(self.root), TMUX_TMPDIR=str(self.root))
+        env.update(overrides)
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
         termios.tcsetwinsize(slave, (16, 90))
         before = termios.tcgetattr(slave)
-        proc = subprocess.Popen([BIN, "--tui", "--refresh", "1"], env=env,
+        proc = subprocess.Popen([BIN, "--tui", "--refresh", str(refresh), *args], env=env,
                                 cwd=self.root, stdin=slave, stdout=slave, stderr=slave)
+        self.addCleanup(proc.wait, 3)
+        self.addCleanup(proc.kill)
 
         def expect(marker, keys=b""):
             if keys:
@@ -219,30 +219,55 @@ class Scanner(unittest.TestCase):
                 if select.select([master], [], [], max(0, end - time.monotonic()))[0]:
                     data += os.read(master, 65536)
                     if marker in data and b"\x1b[J" in data.split(marker, 1)[1]:
-                        return
+                        return data
             self.fail(f"expected {marker!r}, exit={proc.poll()}, tail={data[-600:]!r}")
 
-        try:
-            expect(b"2/2")
-            expect(b"> beta project", b"\x1b[B")
-            expect(b"1/2   dirty", b"d")
-            expect(b"2/2   all", b"d")
-            expect(b"1/2", b"/ALPHA\r")
-            expect(b"2/2", b"\x1b")
-            expect(b"activity", b"s")
-            init(self.root / "gamma")
-            expect(b"3/3")  # timer, without key input
-            expect(b"1/3", b"/beta\r")
-            expect(b"Cannot find tmux", b"\r")
-            init(self.root / "delta")
-            expect(b"1/4", b"r")
-            os.write(master, b"q")
+        def finish(keys=b"q"):
+            os.write(master, keys)
             self.assertEqual(proc.wait(timeout=3), 0)
             self.assertEqual(termios.tcgetattr(slave), before)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
+
+        return proc, slave, expect, finish
+
+    def test_dashboard(self):
+        """Keep the dashboard usable even when tmux is missing."""
+        init(self.root / "alpha")
+        beta = init(self.root / "beta project")
+        (beta / "new").touch()
+        (self.root / "git").symlink_to(shutil.which("git"))
+        _, _, expect, finish = self.dashboard(refresh=1, PATH=str(self.root))
+        expect(b"2/2")
+        expect(b"> beta project", b"\x1b[B")
+        expect(b"1/2   dirty", b"d")
+        expect(b"2/2   all", b"d")
+        expect(b"1/2", b"/ALPHA\r")
+        expect(b"2/2", b"\x1b")
+        expect(b"activity", b"s")
+        init(self.root / "gamma")
+        expect(b"3/3")  # timer, without key input
+        expect(b"1/3", b"/beta\r")
+        expect(b"Cannot find tmux", b"\r")
+        init(self.root / "delta")
+        expect(b"1/4", b"r")
+        finish()
+
+    def test_resize_preserves_search_and_suppresses_hidden_actions(self):
+        init(self.root / "long-project-name")
+        proc, slave, expect, finish = self.dashboard()
+        expect(b"long-project-name")
+        expect(b"long_", b"/long")
+
+        def resize(rows, cols, marker):
+            termios.tcsetwinsize(slave, (rows, cols))
+            proc.send_signal(signal.SIGWINCH)
+            expect(marker)
+
+        resize(6, 32, b"Resize")
+        expect(b"Resize", b"x")
+        resize(9, 44, "long-pr…".encode())
+        resize(20, 100, b"long_")
+        resize(5, 32, b"Resize")
+        finish()
 
     def test_tmux_projects(self):
         """Use real clients, with a private socket, HOME and offline Lazygit."""
