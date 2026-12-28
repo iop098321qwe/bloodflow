@@ -1,0 +1,3 @@
+(A) 2026-12-28 make the tui the default over the cli, and the cli require flags to utilize. #feat @feat
+(A) 2026-12-28 polish the user interface so that it is more professional and clean, and it is more user friendly (like lazygit) #feat @feat
+(A) 2026-12-28 edit AGENTS.md to help keep very user-friendly and well developed docs in the docs/ directory to make useful, and rework the current documentation to align with this mindset #docs @docs
