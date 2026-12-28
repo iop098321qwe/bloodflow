@@ -1,0 +1,49 @@
+name: Publish reviewed AUR recipes
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: bloodflow-aur
+jobs:
+  publish:
+    if: vars.AUR_PUBLISH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    environment: aur-publishing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash packaging/release.sh aur "$GITHUB_REF_NAME" "$RUNNER_TEMP/assets"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - env:
+          KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          HOST: ${{ vars.AUR_KNOWN_HOSTS }}
+          GIT_AUTHOR_NAME: ${{ vars.AUR_NAME }}
+          GIT_AUTHOR_EMAIL: ${{ vars.AUR_EMAIL }}
+        run: |
+          : "${KEY:?}" "${HOST:?}" "${GIT_AUTHOR_NAME:?}" "${GIT_AUTHOR_EMAIL:?}"
+          export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
+          cd "$RUNNER_TEMP"
+          umask 077
+          trap 'rm -f aur-key' EXIT
+          printf '%s\n' "$KEY" > aur-key
+          unset KEY
+          printf '%s\n' "$HOST" > aur-hosts
+          export GIT_SSH_COMMAND="ssh -i $PWD/aur-key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/aur-hosts"
+          for pkg in bloodflow bloodflow-bin; do
+            git clone "ssh://aur@aur.archlinux.org/$pkg.git" "$pkg"
+            if [[ -f $pkg/.SRCINFO ]]; then
+              old=$(awk '$1=="pkgver" {print $3}' "$pkg/.SRCINFO")
+              if cmp -s "assets/$pkg.SRCINFO" "$pkg/.SRCINFO" &&
+                 cmp -s "assets/$pkg.PKGBUILD" "$pkg/PKGBUILD"; then continue; fi
+              [[ $old =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+              dpkg --compare-versions "$old" lt "${GITHUB_REF_NAME#v}"
+            fi
+            cp "assets/$pkg.PKGBUILD" "$pkg/PKGBUILD"
+            cp "assets/$pkg.SRCINFO" "$pkg/.SRCINFO"
+            git -C "$pkg" add PKGBUILD .SRCINFO
+            git -C "$pkg" commit -m "build(aur): package $pkg $GITHUB_REF_NAME"
+            git -C "$pkg" push origin HEAD:master
+          done

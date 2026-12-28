@@ -1,18 +1,14 @@
 [project]
-site_url = "https://www.example.com/"
-site_name = "Repostat"
-# site_description = "Your project description"
-# site_author = "Your name"
-
-# copyright = "Copyright &copy; 2026 Your name"
-
-# repo_url = "https://github.com/user/repo"
-# repo_name = "user/repo"
-# edit_uri = "edit/main/docs/"
+site_name = "BloodFlow"
+site_description = "Scan local Git worktrees in a Blood CLI and terminal dashboard."
+repo_url = "https://github.com/iop098321qwe/bloodflow"
+repo_name = "iop098321qwe/bloodflow"
 
 nav = [
-  { "Get started" = "index.md" },
-  { "Markdown in 5min" = "markdown.md" },
+  { "Get started" = "README.md" },
+  { "Arch packages" = "packaging.md" },
+  { "Testing Blood" = "testing.md" },
+  { "Contributor guidance" = "AGENTS.md" },
 ]
 
 # extra_css = ["stylesheets/extra.css"]

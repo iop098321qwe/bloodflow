@@ -1,0 +1,162 @@
+namespace bloodflow
+
+priv struct Dashboard {
+    priv opt: Options,
+    priv report: Report = Report {},
+    priv rows: Vec<Repo> = [],
+    priv selected: u64 = 0,
+    priv now: u64 = 0,
+    priv editing: bool = false,
+    priv notice: str = "",
+}
+
+@derive(Copy)
+priv enum Action { Stay, Refresh, Quit, Open, Error }
+
+// Keep the selection on the same checkout when a refresh reorders the list.
+priv fn rebuild(mut state: Dashboard) {
+    let old = if state.selected < state.rows.len() {
+        state.rows[state.selected].path.clone()
+    } else { "" }
+    state.rows = select_rows(state.report.repos, state.opt, state.now)
+    state.selected = 0
+    for i in 0..state.rows.len() {
+        if state.rows[i].path == old {
+            state.selected = i
+            break
+        }
+    }
+}
+
+priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
+    state.notice = ""
+    if code == 3 || (code == 'c' && mods & terminal.MOD_CTRL != 0) { return .Quit }
+    if state.editing {
+        if code == terminal.KEY_ENTER {
+            state.editing = false
+        } else if code == terminal.KEY_ESCAPE {
+            state.editing = false
+            state.opt.query = ""
+        } else if code == terminal.KEY_BACKSPACE || code == 8 {
+            let n = state.opt.query.len()
+            if n > 0 {
+                let end = std.text.prev_grapheme(state.opt.query, n)
+                state.opt.query = state.opt.query[0..end].clone()
+            }
+        } else if code >= 32 && (code < 0xe000 || code > 0xf8ff)
+                && mods & terminal.MOD_CTRL == 0 && state.opt.query.len() < 160 {
+            if std.text.Char.check(code) is .Some(c) {
+                std.text.push_char(mut state.opt.query, c)
+            }
+        }
+        rebuild(mut state)
+        return .Stay
+    }
+    if code == 'q' { return .Quit }
+    if code == 'r' { return .Refresh }
+    if code == '/' {
+        state.editing = true
+    } else if code == terminal.KEY_ESCAPE {
+        state.opt.query = ""
+        rebuild(mut state)
+    } else if code == 'd' {
+        state.opt.dirty_only = !state.opt.dirty_only
+        rebuild(mut state)
+    } else if code == 's' {
+        state.opt.activity = !state.opt.activity
+        rebuild(mut state)
+    } else if !state.rows.is_empty() {
+        if code == 'j' || code == terminal.KEY_DOWN {
+            state.selected = std.num.min(state.selected + 1, state.rows.len() - 1)
+        } else if code == 'k' || code == terminal.KEY_UP {
+            if state.selected > 0 { state.selected -= 1 }
+        } else if code == 'g' || code == terminal.KEY_HOME {
+            state.selected = 0
+        } else if code == 'G' || code == terminal.KEY_END {
+            state.selected = state.rows.len() - 1
+        } else if code == terminal.KEY_ENTER {
+            return .Open
+        }
+    }
+    .Stay
+}
+
+priv fn clip(text: str, width: u64) -> str {
+    if width == 0 { return "" }
+    if std.text.str_width(text) <= width { return text.clone() }
+    let at: u64 = 0
+    let used: u64 = 0
+    while at < text.len() {
+        let end = std.text.next_grapheme(text, at)
+        used += std.text.grapheme_width(text[at..end])
+        if used >= width { break }
+        at = end
+    }
+    "${text[0..at]}…"
+}
+
+priv fn cell(text: str, width: u64) -> str { pad(clip(visible(text), width), width) }
+
+priv fn line(mut out: str, style: str, text: str, width: u64) {
+    out.push("\x1b[${style}m${clip(visible(text), width)}\x1b[0m\x1b[K\r\n")
+}
+
+priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
+    if cols < 44 || height < 9 {
+        return "\x1b[H\x1b[J${clip("Resize to 44x9 or press q to quit", cols)}"
+    }
+    let width = cols - 1
+    let out = "\x1b[H"
+    let order = if state.opt.activity { "activity" } else { "name" }
+    let mode = if state.opt.dirty_only { "dirty" } else { "all" }
+    let total = state.report.repos.len()
+    let shown = state.rows.len()
+    let banner = " BLOODFLOW   $shown/$total   $mode   $order   ${state.opt.refresh}s"
+    line(mut out, "1;36", banner, width)
+    let marker = if state.editing { "_" } else { "" }
+    let query = if !state.editing && state.opt.query.is_empty() {
+        "Filter by repository or branch"
+    } else { state.opt.query.clone() }
+    let stale = if state.opt.stale is .Some(n) { "   stale ${n}d+" } else { "" }
+    line(mut out, if state.editing { "33" } else { "2" }, " / $query$marker$stale", width)
+    // Reserve 33 cells for the cursor, gaps, counts and an age like 12345d.
+    let size = (width - 33) / 2
+    let title = "   ${cell("REPO", size)} ${cell("BRANCH", size)} CHG   NEW   +    -    AGE"
+    line(mut out, "1", title, width)
+    let page = height - 7
+    let first = state.selected / page * page
+    for i in first..(first + page) {
+        if i >= shown {
+            let msg = if i == 0 { "   No matching repositories." } else { "" }
+            line(mut out, "2", msg, width)
+            continue
+        }
+        let repo = state.rows[i]
+        let prefix = if state.selected == i { " > " } else { "   " }
+        let style = if state.selected == i { "1;7" } else if dirty(repo) { "33" } else { "0" }
+        let row = "$prefix${cell(repo.name, size)} ${cell(repo.branch, size)} "
+        row.push("${cell("${repo.changed}", 5)} ${cell("${repo.untracked}", 5)} ")
+        row.push("${cell(count_text(repo.ahead), 4)} ${cell(count_text(repo.behind), 4)} ")
+        row.push(last_seen(repo, state.now))
+        line(mut out, style, row, width)
+    }
+    let path = if shown > 0 {
+        "${state.selected + 1}/$shown  ${state.rows[state.selected].path}"
+    } else { "" }
+    line(mut out, "36", " $path", width)
+    if !state.notice.is_empty() {
+        line(mut out, "31", " ${state.notice}", width)
+    } else if !state.report.errors.is_empty() {
+        line(mut out, "31", " ${state.report.errors.len()} errors: ${state.report.errors[0]}", width)
+    } else {
+        line(mut out, "2", " CHG tracked   NEW untracked   + ahead   - behind", width)
+    }
+    if state.editing {
+        line(mut out, "1", " Type to filter   Enter apply   Esc clear", width)
+    } else {
+        line(mut out, "1", " j/k move  / find  d dirty  s sort  r scan", width)
+    }
+    out.push(clip(" Enter Lazygit in tmux   q quit", width))
+    out.push("\x1b[J")
+    move out
+}

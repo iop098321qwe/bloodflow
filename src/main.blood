@@ -1,0 +1,43 @@
+namespace bloodflow
+
+priv fn seconds_now() -> u64 needs { std.sys.Clock } {
+    (std.sys.Clock.wall().ns / 1000000000).to_u64()
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let opt = parse_args(std.os.args()) catch {
+            UsageError { message } => {
+                std.sys.Stdio.eprintln("bloodflow: ${visible(message)}. Try --help.")
+                return 2
+            }
+        }
+        if opt.help {
+            std.sys.Stdio.write_out("$HELP\n") ?? ()
+            return 0
+        }
+        if opt.roots.is_empty() {
+            opt.roots.push(std.sys.Env.var_non_empty("BLOODFLOW_ROOT") ?? ".")
+        }
+        if opt.tui {
+            if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+                std.sys.Stdio.eprintln("bloodflow: --tui requires an interactive terminal")
+                return 2
+            }
+            provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+                return dashboard(move opt)
+            }
+        }
+        let report = scan(opt)
+        for message in report.errors {
+            std.sys.Stdio.eprintln("bloodflow: ${visible(message)}")
+        }
+        let now = seconds_now()
+        let rows = select_rows(report.repos, opt, now)
+        let output = if opt.json { "${std.json.encode(rows)}\n" } else { table(rows, now) }
+        std.sys.Stdio.write_out_no_sigpipe(output) catch {
+            std.sys.IoError { .. } => { return 1 }
+        }
+        if report.errors.is_empty() { 0 } else { 1 }
+    }
+}

@@ -1,0 +1,186 @@
+namespace bloodflow
+
+priv fn session_name(path: str) -> str {
+    let base = std.path.file_name(path) ?? "project"
+    let name = ""
+    let separator = false
+    for c in base.chars() {
+        if c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == '_') {
+            if separator && !name.is_empty() { name.push("-") }
+            std.text.push_char(mut name, c)
+            separator = false
+        } else {
+            separator = true
+        }
+    }
+    if name.is_empty() { "project" } else { move name }
+}
+
+// tmux expands formats in -c and interprets a final semicolon as a separator.
+priv fn tmux_dir(path: str) -> str {
+    let dir = path.replace("#", "##")
+    if dir.ends_with(";") { return "${dir[0..dir.len() - 1]}\\;" }
+    move dir
+}
+
+// tmux prints a stable target ID followed by the unquoted absolute path.
+priv fn target_at(rows: str, path: str) -> str {
+    for row in rows.lines() {
+        let split = row.find(" ") ?? row.len()
+        if split < row.len() && row[split + 1..] == path {
+            return row[0..split].clone()
+        }
+    }
+    ""
+}
+
+priv struct Launcher {
+    priv tmux: str,
+    priv lazygit: str,
+}
+
+priv fn Launcher.run(tools: Launcher, move args: Vec<str>) -> Option<str>
+        needs { std.sys.Process } {
+    let cmd = std.sys.command(tools.tmux)
+    cmd.args = move args
+    std.sys.timeout(mut cmd, 5000000000)
+    let output = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { .. } => { return .None }
+    }
+    if !output.timed_out && output.status is .Code { code: 0 } {
+        return .Some(output.stdout.clone())
+    }
+    .None
+}
+
+priv fn project_session(tools: Launcher, path: str) -> str needs { std.sys.Process } {
+    // A stopped server has no sessions. Use exact names only for collision checks.
+    let sessions = tools.run(["list-sessions", "-F", "#{session_id} #{session_path}"]) ?? ""
+    let existing = target_at(sessions, path)
+    if !existing.is_empty() { return move existing }
+    let base = session_name(path)
+    let name = base.clone()
+    let suffix: u64 = 2
+    while tools.run(["has-session", "-t", "=$name"]).is_some() {
+        name = "$base-$suffix"
+        suffix += 1
+    }
+    let created = tools.run([
+        "new-session", "-dP", "-F", "#{session_id}", "-s", move name,
+        "-n", "terminal", "-c", tmux_dir(path),
+    ]) ?? ""
+    created.trim()
+}
+
+priv fn git_pane(tools: Launcher, id: str, path: str) -> str needs { std.sys.Process } {
+    let target = "#{session_id}:#{window_id}.#{pane_id}"
+    let panes = tools.run([
+        "list-panes", "-s", "-t", id.clone(), "-F", "$target #{pane_current_path}",
+        "-f", "#{&&:#{==:#{pane_dead},0},#{==:#{pane_current_command},lazygit}}",
+    ]) ?? ""
+    let existing = target_at(panes, path)
+    if !existing.is_empty() { return move existing }
+    // Multiple command arguments make tmux exec Lazygit directly, without a shell.
+    let created = tools.run([
+        "new-window", "-dP", "-t", "$id:", "-F", move target, "-n", "lazygit",
+        "-c", tmux_dir(path), "--", tools.lazygit.clone(), "-p", ".",
+    ]) ?? ""
+    created.trim()
+}
+
+priv fn launch(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let .Some(program) = std.sys.which("tmux", .AllowScripts) else {
+        return "Cannot find tmux on PATH"
+    }
+    let .Some(lazygit) = std.sys.which("lazygit", .AllowScripts) else {
+        return "Cannot find lazygit on PATH"
+    }
+    if path.contains("\n") || path.contains("\r") { return "tmux needs a single-line path" }
+    if !(std.sys.Fs.exists(std.path.join(path, ".git")) ?? false) {
+        return "Checkout unavailable. Press r to refresh."
+    }
+    let tools = Launcher { tmux: move program, lazygit: move lazygit }
+    let id = project_session(tools, path)
+    if id.is_empty() { return "Cannot create tmux session" }
+    let pane = git_pane(tools, id, path)
+    if pane.is_empty() { return "Cannot open Lazygit window" }
+    let action = if std.sys.Env.var_non_empty("TMUX").is_some() {
+        "switch-client"
+    } else { "attach-session" }
+    let cmd = std.sys.RawCommand.new([
+        std.bytes.Bytes.from_vec(std.bytes.of_str(tools.tmux)),
+        std.bytes.Bytes.from_vec(std.bytes.of_str(action)),
+        std.bytes.Bytes.from_vec(std.bytes.of_str("-t")),
+        std.bytes.Bytes.from_vec(std.bytes.of_str(pane)),
+    ])
+    let status = std.sys.run_raw_inherit(cmd, std.sys.SpawnOptions {
+        stdin: .Inherit, stdout: .Inherit, stderr: .Inherit,
+        own_group: false, reset_sigpipe: true,
+    }) catch { std.sys.IoError { .. } => { return "Could not start tmux" } }
+    if status is .Code { code: 0 } { "" } else { "tmux $action failed" }
+}
+
+priv fn session(mut h: terminal.Host, mut state: Dashboard) -> Action
+        needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup,
+                std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, std.tasks.Tasks } {
+    if !h.is_tty() { return .Error }
+    let input = terminal.input_stream()
+    let pending = std.bytes.Bytes.new()
+    let buffer: [u8; 4096] = [0; 4096]
+    let next_scan: u64 = 0
+    loop {
+        if h.now() >= next_scan {
+            state.report = scan(state.opt)
+            state.now = seconds_now()
+            rebuild(mut state)
+            next_scan = h.now() + state.opt.refresh * 1000000000
+        }
+        let size = h.size()
+        let screen = frame(state, size.ws_col.to_u64(), size.ws_row.to_u64())
+        if !h.write(screen) { return .Error }
+        let n = h.read(input.wait_deadline(next_scan), mut buffer)
+        if n < 0 { return .Error }
+        pending.push_bytes(buffer[0..n.to_u64()])
+        let now = h.now()
+        loop {
+            let event = if h.last_read_was_report() {
+                terminal.decode_host_report(mut input, pending, now)
+            } else {
+                terminal.decode(mut input, pending, now)
+            }
+            if event is .None { break }
+            if event is .Key { code, mods, kind, .. } && kind != terminal.KEY_RELEASE {
+                let action = key(mut state, code, mods)
+                match action {
+                    .Refresh => { next_scan = 0 },
+                    .Stay => {},
+                    _ => { return action },
+                }
+            }
+        }
+        terminal.compact_input(mut input, mut pending)
+    }
+}
+
+priv fn dashboard(move opt: Options) -> u8
+        needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup, std.sys.Stdio,
+                std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, std.tasks.Tasks } {
+    let state = Dashboard { opt: move opt }
+    loop {
+        let host = terminal.Host.open_options(terminal.HostOptions {
+            mouse: false, probes: false, kitty: false,
+        })
+        let action = session(mut host, mut state)
+        // Restore cooked input and the original screen before transferring control.
+        let status = terminal.Host.close(move host)
+        if status != 0 || action is .Error {
+            std.sys.Stdio.eprintln("bloodflow: terminal I/O failed")
+            return 1
+        }
+        if action is .Open {
+            state.notice = launch(state.rows[state.selected].path)
+        } else {
+            return 0
+        }
+    }
+}
