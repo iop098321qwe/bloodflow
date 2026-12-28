@@ -9,13 +9,17 @@ tmux, Lazygit and Python 3.11 or newer:
 npm ci
 blood pkg fetch
 npm test
-python3 tests/benchmark.py 100
-python3 tests/benchmark.py 250
+npm run benchmark:scale
 ```
 
 `npm test` runs Blood tests, checks all code, lints, builds the executable
 and runs the external integration tests. Run `blood test` on its own while
 editing. It can skip code that the tests do not reach.
+
+`npm run benchmark` uses 100 repositories. `npm run benchmark:scale` builds
+once and runs the four sizes below. To measure other sizes with an existing
+binary, use `python3 tests/benchmark.py --runs 5 100 500`. The script checks
+every path in order and compares each JSON result with the first scan.
 
 Commit `3558196` contains the CLI and concurrent scanner. Commit `44089b3`
 adds the dashboard and tmux launcher.
@@ -42,16 +46,22 @@ then use `/` to find it by name. Press Enter to apply the filter, then
 Enter again to open Lazygit. Return to BloodFlow and repeat to verify that
 the same Lazygit pane gets focus.
 
-## Local results
+## Local scan measurements
 
-The first Phase 5 build passed 12 Blood tests and five integration tests.
-On Linux x86-64, three runs per setting on small one-commit repositories
-gave these median times and maximum sampled scanner memory:
+The 0.0.2 development build used Git 2.98.0 on Linux x86-64, an Intel
+Core i5-1135G7 and temporary storage in memory (`tmpfs`). For each size,
+three runs per worker count alternated which ran first on the same clean,
+one-commit checkouts. Median elapsed times and maximum sampled resident
+memory were:
 
-- 100 repositories: 0.583 s and 2,976 KiB with one worker;
-  0.175 s and 3,284 KiB with four.
-- 250 repositories: 1.577 s and 3,068 KiB with one worker;
-  0.521 s and 3,348 KiB with four.
+- 100 repositories: 0.240 s and 3,056 KiB with one worker;
+  0.067 s and 3,404 KiB with four.
+- 250 repositories: 0.604 s and 3,104 KiB with one worker;
+  0.164 s and 3,596 KiB with four.
+- 500 repositories: 1.201 s and 3,196 KiB with one worker;
+  0.327 s and 3,652 KiB with four.
+- 1,000 repositories: 2.391 s and 3,404 KiB with one worker;
+  0.645 s and 3,980 KiB with four.
 
 The timer covers the program and JSON output, excluding fixture creation.
 Linux `/proc` supplies the scanner's resident high-water mark. Git child
