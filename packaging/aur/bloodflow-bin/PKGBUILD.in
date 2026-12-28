@@ -10,7 +10,7 @@ depends=('glibc' 'git')
 optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository')
 provides=("bloodflow=$pkgver")
 conflicts=('bloodflow')
-options=('!strip' '!debug')
+options=('!strip' '!debug' '!zipman')
 source=("$url/releases/download/v$pkgver/bloodflow-$pkgver-linux-$CARCH.tar.gz")
 sha256sums=('@SHA256@')
 

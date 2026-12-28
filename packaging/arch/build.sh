@@ -41,6 +41,7 @@ package() {
             "/src/packaging/aur/$name/PKGBUILD.in" > PKGBUILD
         makepkg --printsrcinfo > .SRCINFO
         makepkg --cleanbuild --noconfirm
+        bsdtar -tvf ./*.pkg.tar.zst | awk '$3 != "root" || $4 != "root" {exit 1}'
         namcap PKGBUILD ./*.pkg.tar.zst | tee lint.log
         if grep -q ' E: ' lint.log; then exit 1; fi
         cp ./*.pkg.tar.zst "$out/"
