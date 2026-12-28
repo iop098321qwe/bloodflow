@@ -5,6 +5,7 @@ priv struct Dashboard {
     priv report: Report = Report {},
     priv sessions: SessionPaths = SessionPaths {},
     priv rows: Vec<Repo> = [],
+    priv stats: Statistics = Statistics {},
     priv selected: u64 = 0,
     priv preferred_path: str = "",
     priv now: u64 = 0,
@@ -12,6 +13,33 @@ priv struct Dashboard {
     priv showing_help: bool = false,
     priv notice: str = "",
     priv copied: bool = false,
+}
+
+@derive(Copy)
+priv struct Statistics {
+    priv clean: u64 = 0,
+    priv dirty: u64 = 0,
+    priv ahead: u64 = 0,
+    priv behind: u64 = 0,
+}
+
+// Count repositories, not files or commits. A diverged branch counts in
+// both directions; a checkout without an upstream counts in neither.
+priv fn statistics(rows: Vec<Repo>) -> Statistics {
+    let result = Statistics {}
+    for repo in rows {
+        if dirty(repo) { result.dirty += 1 } else { result.clean += 1 }
+        if (repo.ahead ?? 0) > 0 { result.ahead += 1 }
+        if (repo.behind ?? 0) > 0 { result.behind += 1 }
+    }
+    result
+}
+
+priv fn summary(stats: Statistics, width: u64) -> str {
+    let files = "${stats.clean} clean  ${stats.dirty} dirty"
+    let text = " Shown: $files  ${stats.ahead} ahead  ${stats.behind} behind"
+    if text.len() <= width { return move text }
+    " $files  +${stats.ahead}  -${stats.behind}"
 }
 
 @derive(Copy)
@@ -27,6 +55,7 @@ priv fn quit_key(code: u32, mods: u8) -> bool {
 // navigates elsewhere, but keep the cursor on a visible row in the meantime.
 priv fn rebuild(mut state: Dashboard) {
     state.rows = select_rows(state.report.repos, state.opt, state.now)
+    state.stats = statistics(state.rows)
     if state.rows.is_empty() {
         state.selected = 0
         return
@@ -164,6 +193,7 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     let shown = state.rows.len()
     let banner = " BLOODFLOW   $shown/$total   $mode   $order   ${state.opt.refresh}s"
     line(mut out, "1;36", banner, width)
+    line(mut out, "0", summary(state.stats, width), width)
     let marker = if state.editing { "_" } else { "" }
     let query = if !state.editing && state.opt.query.is_empty() {
         "Filter by repository or branch"
@@ -181,7 +211,8 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     title.push("${cell("CHG", files)} ${cell("NEW", files)} ")
     title.push("${cell("+", commits)} ${cell("-", commits)} AGE")
     line(mut out, "1", title, width)
-    let page = height - 7
+    let short = height < 11
+    let page = if short { height - 7 } else { height - 8 }
     let first = state.selected / page * page
     for i in first..(first + page) {
         if i >= shown {
@@ -213,16 +244,20 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     } else if !state.report.errors.is_empty() {
         line(mut out, "31", " ${state.report.errors.len()} errors: ${state.report.errors[0]}", width)
     } else {
-        let legend = " CHG tracked   NEW untracked   + ahead   - behind"
-        if indicators { legend = " T tmux  L Lazygit  $legend" }
+        let legend = if indicators { " T tmux L Lazygit CHG tracked NEW untracked" }
+            else { " CHG tracked  NEW untracked" }
+        let upstream = "  + ahead  - behind"
+        if width >= legend.len() + upstream.len() { legend.push(upstream) }
         line(mut out, "2", legend, width)
     }
-    if state.editing {
-        line(mut out, "1", " Type to filter   Enter apply   Esc clear", width)
-    } else {
-        line(mut out, "1", " j/k move  / find  d dirty  s sort  r scan", width)
+    if !short {
+        let hint = if state.editing { " Type a repository or branch name" }
+            else { " j/k move  / find  d dirty  s sort  r scan" }
+        line(mut out, "1", hint, width)
     }
-    out.push(clip(" Enter Lazygit  t terminal  ? help  q quit", width))
+    let actions = if state.editing { " Enter apply  Esc clear  Ctrl+C quit" }
+        else { " Enter Lazygit  t terminal  ? help  q quit" }
+    out.push(clip(actions, width))
     if state.showing_help {
         out.push("\x1b[K")
         shortcuts(mut out, width, height)

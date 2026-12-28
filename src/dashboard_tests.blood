@@ -103,6 +103,23 @@ test "tmux markers follow checkout paths through sorting" {
     assert frame(state, 44, 9).contains("TL> beta")
 }
 
+test "statistics count filtered repositories and fit short terminals" {
+    let state = sample()
+    state.report.repos[0].ahead = .Some(20)
+    state.report.repos[0].behind = .Some(7)
+    state.report.repos[0].untracked = 5
+    rebuild(mut state)
+    for height in 9..=13 {
+        let view = frame(state, 44, height)
+        assert view.contains("Shown: 1 clean  1 dirty  1 ahead  1 behind")
+        assert view.split("\r\n").len() == height
+    }
+    let _ = key(mut state, 'd', 0)
+    assert state.stats.clean == 0 && state.stats.dirty == 1
+    let many = Statistics { clean: 999, dirty: 1, ahead: 100, behind: 200 }
+    assert summary(many, 43) == " 999 clean  1 dirty  +100  -200"
+}
+
 test "tmux names are safe targets and preserve distinct directory identities" {
     assert session_name("/one/my.repo: dev") == "my-repo-dev"
     assert session_name("/two/--") == "project"
