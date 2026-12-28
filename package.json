@@ -1,24 +1,26 @@
 {
-  "name": "repostat",
+  "name": "bloodflow",
   "version": "0.0.0",
   "description": "Scan local Git repositories and explore their status in a Blood CLI and terminal dashboard.",
-  "main": "index.js",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "blood build bloodflow.main -o ./bloodflow",
+    "test": "blood test && blood check && blood lint && npm run build && python3 tests/integration.py",
+    "benchmark": "npm run build && python3 tests/benchmark.py",
     "prepare": "husky"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iop098321qwe/repostat.git"
+    "url": "git+https://github.com/iop098321qwe/bloodflow.git"
   },
   "keywords": [],
   "author": "",
   "license": "GPL-3.0-or-later",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/iop098321qwe/repostat/issues"
+    "url": "https://github.com/iop098321qwe/bloodflow/issues"
   },
-  "homepage": "https://github.com/iop098321qwe/repostat#readme",
+  "homepage": "https://github.com/iop098321qwe/bloodflow#readme",
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
