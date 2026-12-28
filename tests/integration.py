@@ -108,6 +108,7 @@ class Scanner(unittest.TestCase):
         self.assertIsNone(row["ahead"])
         self.assertIsNone(row["behind"])
         self.assertIn("broken", result.stderr)
+        self.assertIn("git status (exit 128)", result.stderr)
         self.assertIn(str(repo / "file"), result.stderr)
         if os.geteuid():
             self.assertIn("denied", result.stderr)
@@ -161,6 +162,19 @@ class Scanner(unittest.TestCase):
         self.assertEqual([r["name"] for r in json.loads(result.stdout)], ["good"])
         self.assertIn("bad", result.stderr)
         self.assertIn("missing", result.stderr)
+
+    def test_git_error_is_bounded_and_escaped(self):
+        init(self.root / "repo")
+        wrapper = self.root / "git"
+        wrapper.write_text("#!/bin/sh\nprintf 'fatal: \\033[31mfailed" +
+                           "春" * 200 + "\\nextra line\\n' >&2\nexit 7\n")
+        wrapper.chmod(0o755)
+        result = self.cli("--json", status=1, PATH=str(self.root))
+        self.assertEqual(json.loads(result.stdout), [])
+        self.assertIn("git status (exit 7): fatal: ?[31mfailed", result.stderr)
+        self.assertNotIn("extra line", result.stderr)
+        self.assertLess(result.stderr.count("春"), 80)
+        self.assertNotIn("\x1b", result.stderr)
 
     def test_stalled_git_is_reaped(self):
         init(self.root / "healthy")
