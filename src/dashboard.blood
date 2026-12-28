@@ -8,6 +8,7 @@ priv struct Dashboard {
     priv preferred_path: str = "",
     priv now: u64 = 0,
     priv editing: bool = false,
+    priv showing_help: bool = false,
     priv notice: str = "",
 }
 
@@ -65,6 +66,14 @@ priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
         return .Stay
     }
     if code == 'q' { return .Quit }
+    if state.showing_help {
+        if code == '?' || code == terminal.KEY_ESCAPE { state.showing_help = false }
+        return .Stay
+    }
+    if code == '?' {
+        state.showing_help = true
+        return .Stay
+    }
     if code == 'r' { return .Refresh }
     if code == '/' {
         state.editing = true
@@ -115,6 +124,25 @@ priv fn cell(text: str, width: u64) -> str { pad(clip(visible(text), width), wid
 
 priv fn line(mut out: str, style: str, text: str, width: u64) {
     out.push("\x1b[${style}m${clip(visible(text), width)}\x1b[0m\x1b[K\r\n")
+}
+
+priv fn shortcuts(mut out: str, width: u64, height: u64) {
+    let lines: Vec<str> = [
+        " BLOODFLOW    Keyboard shortcuts",
+        " j/k or arrows    Move down/up",
+        " g/G or Home/End  First/last repository",
+        " / Search   Enter apply   Esc clear",
+        " d Dirty only   s Sort   r Refresh",
+        " Enter  Open Lazygit in tmux",
+        " ? or Esc close       q or Ctrl+C quit",
+    ]
+    let top = (height - lines.len()) / 2 + 1
+    let left = (width - 42) / 2 + 1
+    for i in 0..lines.len() {
+        let style = if i == 0 { "1;7;36" } else { "7" }
+        out.push("\x1b[${top + i};${left}H\x1b[${style}m${cell(lines[i], 42)}\x1b[0m")
+    }
+    out.push("\x1b[${height};${width + 1}H")
 }
 
 priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
@@ -177,7 +205,11 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     } else {
         line(mut out, "1", " j/k move  / find  d dirty  s sort  r scan", width)
     }
-    out.push(clip(" Enter Lazygit in tmux   q quit", width))
+    out.push(clip(" Enter Lazygit in tmux   ? help   q quit", width))
+    if state.showing_help {
+        out.push("\x1b[K")
+        shortcuts(mut out, width, height)
+    }
     out.push("\x1b[J")
     move out
 }

@@ -75,6 +75,21 @@ test "rendering handles tiny terminals and wide characters" {
     assert visible("春👩‍💻") == "春👩‍💻"
 }
 
+test "shortcut help is modal and question marks remain searchable" {
+    let state = sample()
+    let _ = key(mut state, 'j', 0)
+    for code in "?dsk/".chars() { assert key(mut state, code, 0) is .Stay }
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
+    assert state.showing_help && !state.editing && state.selected == 1
+    assert !state.opt.dirty_only && !state.opt.activity
+    let view = frame(state, 44, 9)
+    assert view.contains("Keyboard shortcuts") && view.contains("Ctrl+C quit")
+    let _ = key(mut state, terminal.KEY_ESCAPE, 0)
+    assert !state.showing_help
+    for code in "/?".chars() { let _ = key(mut state, code, 0) }
+    assert state.opt.query == "?" && !state.showing_help
+}
+
 test "tmux names are safe targets and preserve distinct directory identities" {
     assert session_name("/one/my.repo: dev") == "my-repo-dev"
     assert session_name("/two/--") == "project"
