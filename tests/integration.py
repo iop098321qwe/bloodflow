@@ -237,11 +237,30 @@ class Scanner(unittest.TestCase):
             self.fail(f"expected {marker!r}, exit={proc.poll()}, tail={data[-600:]!r}")
 
         def finish(keys=b"q"):
-            os.write(master, keys)
-            self.assertEqual(proc.wait(timeout=3), 0)
+            if isinstance(keys, signal.Signals):
+                proc.send_signal(keys)
+                expected = -keys
+            else:
+                os.write(master, keys)
+                expected = 0
+            self.assertEqual(proc.wait(timeout=3), expected)
             self.assertEqual(termios.tcgetattr(slave), before)
+            output = b""
+            while select.select([master], [], [], 0)[0]:
+                output += os.read(master, 65536)
+            self.assertIn(b"\x1b[?25h", output)
+            self.assertIn(b"\x1b[?1049l", output)
 
         return proc, slave, expect, finish
+
+    def test_terminal_interrupts_restore_cooked_input_and_screen(self):
+        for event in (b"\x03", signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(interrupt=event):
+                _, slave, expect, finish = self.dashboard()
+                expect(b"BLOODFLOW")
+                expect(b"search_", b"/search")
+                self.assertFalse(termios.tcgetattr(slave)[3] & termios.ICANON)
+                finish(event)
 
     def test_dashboard(self):
         """Keep the dashboard usable even when tmux is missing."""
