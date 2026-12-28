@@ -162,6 +162,25 @@ class Scanner(unittest.TestCase):
         self.assertIn("bad", result.stderr)
         self.assertIn("missing", result.stderr)
 
+    def test_stalled_git_is_reaped(self):
+        init(self.root / "healthy")
+        slow = init(self.root / "slow")
+        wrapper = self.root / "git"
+        wrapper.write_text(
+            '#!/bin/sh\n'
+            'if [ "${PWD##*/}" = slow ]; then\n'
+            '    echo $$ > ../pid\n'
+            '    exec sleep 45\n'
+            'fi\n'
+            f'exec "{shutil.which("git")}" "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        result = self.cli("--json", status=1, PATH=f"{self.root}:{ENV['PATH']}")
+        self.assertEqual([r["name"] for r in json.loads(result.stdout)], ["healthy"])
+        self.assertIn(f"git status timed out after 10s in {slow}", result.stderr)
+        pid = int((self.root / "pid").read_text())
+        self.assertFalse(Path(f"/proc/{pid}").exists())
+
     def test_dashboard(self):
         """Keep the dashboard usable even when tmux is missing."""
         init(self.root / "alpha")
