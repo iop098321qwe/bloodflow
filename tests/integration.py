@@ -263,8 +263,31 @@ class Scanner(unittest.TestCase):
                     return client.split(" ", 2)[:2]
             self.fail(f"expected focused Lazygit in {path}, got {client!r}")
 
+        def stop_server():
+            # kill-server returns before Lazygit finishes writing its state.
+            # Wait for the isolated panes before removing their temporary HOME.
+            pids = tmux("list-panes", "-a", "-F", "#{pane_pid}", check=False)
+            handles = []
+            try:
+                for pid in pids.splitlines():
+                    try:
+                        handles.append(os.pidfd_open(int(pid)))
+                    except ProcessLookupError:
+                        pass
+                tmux("kill-server", check=False)
+                deadline = time.monotonic() + 5
+                pending = set(handles)
+                while pending:
+                    done, _, _ = select.select(list(pending), [], [],
+                                               max(0, deadline - time.monotonic()))
+                    self.assertTrue(done, "tmux panes did not exit")
+                    pending.difference_update(done)
+            finally:
+                for fd in handles:
+                    os.close(fd)
+
         # Start outside tmux with no server. Detaching must resume BloodFlow.
-        self.addCleanup(tmux, "kill-server", check=False)
+        self.addCleanup(stop_server)
         standalone = start(BIN, "--tui", first)
         wait_for(b"BLOODFLOW")
         os.write(master, b"\r")
