@@ -12,8 +12,11 @@ pub fn main() -> u8 {
                 return 2
             }
         }
-        if opt.help {
-            std.sys.Stdio.write_out("$HELP\n") ?? ()
+        if opt.help || opt.version {
+            let message = if opt.version { "bloodflow $VERSION\n" } else { "$HELP\n" }
+            std.sys.Stdio.write_out_no_sigpipe(message) catch {
+                std.sys.IoError { .. } => { return 1 }
+            }
             return 0
         }
         if opt.roots.is_empty() {
