@@ -1,0 +1,26 @@
+# Maintainer: iop098321qwe <47834742+iop098321qwe@users.noreply.github.com>
+pkgname=bloodflow-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Git repository dashboard and tmux project launcher (prebuilt)'
+arch=('x86_64')
+url='https://github.com/iop098321qwe/bloodflow'
+license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Unicode-3.0')
+depends=('glibc' 'git')
+optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository')
+provides=("bloodflow=$pkgver")
+conflicts=('bloodflow')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/bloodflow-$pkgver-linux-$CARCH.tar.gz")
+sha256sums=('@SHA256@')
+
+check() {
+    "$srcdir/bloodflow-$pkgver/bloodflow" --help
+}
+
+package() {
+    cd "$srcdir/bloodflow-$pkgver"
+    install -Dm755 bloodflow "$pkgdir/usr/bin/bloodflow"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE licenses/*
+}

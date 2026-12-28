@@ -1,0 +1,45 @@
+# Maintainer: iop098321qwe <47834742+iop098321qwe@users.noreply.github.com>
+pkgname=bloodflow
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Git repository dashboard and tmux project launcher written in Blood'
+arch=('x86_64')
+url='https://github.com/iop098321qwe/bloodflow'
+license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Unicode-3.0')
+depends=('glibc' 'git')
+makedepends=('clang>=16')
+optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository')
+options=('!debug')
+_bloodver=0.0.25
+source=("$url/releases/download/v$pkgver/bloodflow-$pkgver-source.tar.gz"
+        "https://github.com/anomalyco/blood/releases/download/v$_bloodver/blood-$_bloodver-linux-$CARCH.tar.gz")
+sha256sums=('@SHA256@'
+            '0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84')
+
+# The pinned upstream compiler and its standard library stay in srcdir.
+# The source archive includes only the three packages pinned by package.lock.
+_blood() {
+    HOME="$srcdir/home" XDG_CACHE_HOME="$srcdir/home/.cache" \
+        BLOOD_CPU=generic BLOOD_OFFLINE=1 BLOOD_PKG_CACHE="$srcdir/vendor" \
+        "$srcdir/blood" --frozen "$@"
+}
+
+build() {
+    cd "$srcdir/bloodflow-$pkgver"
+    mkdir -p "$srcdir/home"
+    cp -r vendor "$srcdir/"
+    _blood build bloodflow.main -o ./bloodflow
+}
+
+check() {
+    cd "$srcdir/bloodflow-$pkgver"
+    _blood test
+    ./bloodflow --help
+}
+
+package() {
+    cd "$srcdir/bloodflow-$pkgver"
+    install -Dm755 bloodflow "$pkgdir/usr/bin/bloodflow"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE licenses/*
+}
