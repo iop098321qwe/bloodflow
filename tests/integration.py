@@ -558,6 +558,50 @@ class Scanner(unittest.TestCase):
         self.assertIn(b"/ app", data)
         finish()
 
+    def test_refresh_resources(self):
+        """Sample one Linux process after completed scans, never mid-scan."""
+        count = int(os.environ.get("BLOODFLOW_TEST_REPOS", "5"))
+        cycles = int(os.environ.get("BLOODFLOW_TEST_REFRESHES", "12"))
+        self.assertGreater(count, 0)
+        self.assertGreater(cycles, 0)
+        for i in range(count):
+            init(self.root / f"repo-{i}")
+        marker = self.root / "repo-0/change"
+        proc, _, expect, finish = self.dashboard()
+        expect(f"{count}/{count}".encode())
+        root = Path(f"/proc/{proc.pid}")
+        samples = []
+        for i in range(cycles + 4):
+            # Changing the expected summary keeps a stale frame from passing.
+            if marker.exists():
+                marker.unlink()
+                dirty = 0
+            else:
+                marker.touch()
+                dirty = 1
+            expect(f"Shown: {count - dirty} clean  {dirty} dirty".encode(), b"r")
+            children = [pid for path in (root / "task").glob("*/children")
+                        for pid in path.read_text().split()]
+            self.assertEqual(children, [], f"unreaped children on refresh {i + 1}")
+            if i < 4:
+                continue  # warm up the worker pool and allocator
+            status = {line.split(":")[0]: int(line.split()[1])
+                      for line in (root / "status").read_text().splitlines()
+                      if line.startswith(("VmRSS:", "VmHWM:", "Threads:"))}
+            status["fds"] = len(list((root / "fd").iterdir()))
+            samples.append(status)
+        finish()
+        first, last = samples[0], samples[-1]
+        peak = max(sample["VmHWM"] for sample in samples)
+        for key in ("fds", "Threads"):
+            self.assertEqual({sample[key] for sample in samples}, {first[key]}, key)
+        # Leave room for allocator variation; this is a regression alarm.
+        self.assertLessEqual(last["VmRSS"] - first["VmRSS"], 8192)
+        if "BLOODFLOW_TEST_REFRESHES" in os.environ:
+            print(f"{cycles} refreshes, {count} repos: scanner RSS "
+                  f"{first['VmRSS']} -> {last['VmRSS']} KiB, peak {peak} KiB, "
+                  f"{first['fds']} descriptors, {first['Threads']} threads, 0 children")
+
     def test_tmux_projects(self):
         """Use real clients, with a private socket, HOME and offline Lazygit."""
         first = init(self.root / "one/shared repo")
