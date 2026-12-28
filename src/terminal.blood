@@ -53,11 +53,19 @@ priv fn Launcher.run(tools: Launcher, move args: Vec<str>) -> Option<str>
     .None
 }
 
-priv fn project_session(tools: Launcher, path: str) -> str needs { std.sys.Process } {
+priv const PANE_TARGET: str = "#{session_id}:#{window_id}.#{pane_id}"
+
+priv struct ProjectSession {
+    priv id: str = "",
+    priv initial_pane: str = "",
+    priv server: str = "",
+}
+
+priv fn project_session(tools: Launcher, path: str) -> ProjectSession needs { std.sys.Process } {
     // A stopped server has no sessions. Use exact names only for collision checks.
     let sessions = tools.run(["list-sessions", "-F", "#{session_id} #{session_path}"]) ?? ""
     let existing = target_at(sessions, path)
-    if !existing.is_empty() { return move existing }
+    if !existing.is_empty() { return ProjectSession { id: move existing } }
     let base = session_name(path)
     let name = base.clone()
     let suffix: u64 = 2
@@ -66,23 +74,46 @@ priv fn project_session(tools: Launcher, path: str) -> str needs { std.sys.Proce
         suffix += 1
     }
     let created = tools.run([
-        "new-session", "-dP", "-F", "#{session_id}", "-s", move name,
+        "new-session", "-dP", "-F", "#{session_id} $PANE_TARGET #{pid}", "-s", move name,
         "-n", "terminal", "-c", tmux_dir(path),
     ]) ?? ""
-    created.trim()
+    let fields = created.trim().split(" ")
+    if fields.len() != 3 { return ProjectSession {} }
+    ProjectSession { id: fields[0].clone(), initial_pane: fields[1].clone(), server: fields[2].clone() }
+}
+
+// A failed handoff can leave a detached shell behind. Only roll back panes
+// from this launch, and leave sessions alone once another client joins.
+priv fn rollback(tools: Launcher, project: ProjectSession, pane: str) needs { std.sys.Process } {
+    if project.initial_pane.is_empty() { return }
+    let .Some(rows) = tools.run([
+        "list-panes", "-s", "-t", project.id.clone(), "-F",
+        "$PANE_TARGET #{pid} #{session_attached}",
+    ]) else { return }
+    let shell = "${project.initial_pane} ${project.server} 0"
+    let window = "$pane ${project.server} 0"
+    let targets = rows.lines()
+    for row in targets {
+        if row != shell && row != window { return }
+    }
+    if targets.contains(window) {
+        let _ = tools.run(["kill-pane", "-t", pane.clone()])
+    }
+    if targets.contains(shell) {
+        let _ = tools.run(["kill-pane", "-t", project.initial_pane.clone()])
+    }
 }
 
 priv fn git_pane(tools: Launcher, id: str, path: str) -> str needs { std.sys.Process } {
-    let target = "#{session_id}:#{window_id}.#{pane_id}"
     let panes = tools.run([
-        "list-panes", "-s", "-t", id.clone(), "-F", "$target #{pane_current_path}",
+        "list-panes", "-s", "-t", id.clone(), "-F", "$PANE_TARGET #{pane_current_path}",
         "-f", "#{&&:#{==:#{pane_dead},0},#{==:#{pane_current_command},lazygit}}",
     ]) ?? ""
     let existing = target_at(panes, path)
     if !existing.is_empty() { return move existing }
     // Multiple command arguments make tmux exec Lazygit directly, without a shell.
     let created = tools.run([
-        "new-window", "-dP", "-t", "$id:", "-F", move target, "-n", "lazygit",
+        "new-window", "-dP", "-t", "$id:", "-F", PANE_TARGET, "-n", "lazygit",
         "-c", tmux_dir(path), "--", tools.lazygit.clone(), "-p", ".",
     ]) ?? ""
     created.trim()
@@ -100,10 +131,16 @@ priv fn launch(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Proces
         return "Checkout unavailable. Press r to refresh."
     }
     let tools = Launcher { tmux: move program, lazygit: move lazygit }
-    let id = project_session(tools, path)
-    if id.is_empty() { return "Cannot create tmux session" }
-    let pane = git_pane(tools, id, path)
-    if pane.is_empty() { return "Cannot open Lazygit window" }
+    let project = project_session(tools, path)
+    if project.id.is_empty() { return "Cannot create tmux session" }
+    let pane = git_pane(tools, project.id, path)
+    let message = if pane.is_empty() { "Cannot open Lazygit window" }
+        else { focus_pane(tools, pane) }
+    if !message.is_empty() { rollback(tools, project, pane) }
+    move message
+}
+
+priv fn focus_pane(tools: Launcher, pane: str) -> str needs { std.sys.Env, std.sys.Process } {
     let action = if std.sys.Env.var_non_empty("TMUX").is_some() {
         "switch-client"
     } else { "attach-session" }
