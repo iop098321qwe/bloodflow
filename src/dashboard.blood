@@ -5,6 +5,7 @@ priv struct Dashboard {
     priv report: Report = Report {},
     priv rows: Vec<Repo> = [],
     priv selected: u64 = 0,
+    priv preferred_path: str = "",
     priv now: u64 = 0,
     priv editing: bool = false,
     priv notice: str = "",
@@ -19,15 +20,20 @@ priv fn quit_key(code: u32, mods: u8) -> bool {
     code == 3 || (code == 'c' && mods & terminal.MOD_CTRL != 0)
 }
 
-// Keep the selection on the same checkout when a refresh reorders the list.
+// A checkout can disappear for one scan. Remember it until the user
+// navigates elsewhere, but keep the cursor on a visible row in the meantime.
 priv fn rebuild(mut state: Dashboard) {
-    let old = if state.selected < state.rows.len() {
-        state.rows[state.selected].path.clone()
-    } else { "" }
     state.rows = select_rows(state.report.repos, state.opt, state.now)
-    state.selected = 0
+    if state.rows.is_empty() {
+        state.selected = 0
+        return
+    }
+    if state.preferred_path.is_empty() {
+        state.preferred_path = state.rows[0].path.clone()
+    }
+    state.selected = std.num.min(state.selected, state.rows.len() - 1)
     for i in 0..state.rows.len() {
-        if state.rows[i].path == old {
+        if state.rows[i].path == state.preferred_path {
             state.selected = i
             break
         }
@@ -81,8 +87,12 @@ priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
         } else if code == 'G' || code == terminal.KEY_END {
             state.selected = state.rows.len() - 1
         } else if code == terminal.KEY_ENTER {
+            state.preferred_path = state.rows[state.selected].path.clone()
             return .Open
+        } else {
+            return .Stay
         }
+        state.preferred_path = state.rows[state.selected].path.clone()
     }
     .Stay
 }

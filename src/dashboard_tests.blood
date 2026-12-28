@@ -37,6 +37,23 @@ test "search captures shortcuts, matches a branch and handles empty results" {
     assert state.rows.len() == 2
 }
 
+test "refresh remembers a missing checkout until the user navigates" {
+    let state = sample()
+    let _ = key(mut state, 'j', 0)
+    let original = state.report.clone()
+    state.report = Report {}
+    rebuild(mut state)
+    assert state.rows.is_empty() && state.selected == 0
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
+    state.report = move original
+    rebuild(mut state)
+    assert state.rows[state.selected].path == "/b"
+    let _ = key(mut state, 'd', 0)
+    let _ = key(mut state, 'g', 0)
+    let _ = key(mut state, 'd', 0)
+    assert state.rows[state.selected].path == "/a"
+}
+
 test "rendering handles tiny terminals and wide characters" {
     let state = sample()
     assert frame(state, 80, 24).contains("alpha")
