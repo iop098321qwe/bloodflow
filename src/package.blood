@@ -1,0 +1,5 @@
+Package {
+    name: "bloodflow"
+    version: "0.1.0"
+    entry: "bloodflow.main"
+}

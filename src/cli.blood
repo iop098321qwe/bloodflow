@@ -1,0 +1,165 @@
+namespace bloodflow
+
+priv const HELP: str = """
+Usage: bloodflow [options] [--] [ROOT ...]
+
+Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
+  --exclude NAME        Skip directories with this name (repeatable)
+  --dirty               Only changed or untracked files present
+  --stale DAYS          Last commit at least DAYS old; omit unborn branches
+  --sort name|activity  Order by name (default) or most recent commit
+  --jobs N              Inspect 1 to 32 repositories at once (default: 4)
+  --json                Write a JSON array with Unix commit timestamps
+  -h, --help            Show this help
+
+Tracking counts use local refs. No fetch is performed.
+"""
+
+priv struct Options {
+    priv roots: Vec<str> = [],
+    priv exclude: Vec<str> = [],
+    priv dirty_only: bool = false,
+    priv stale: Option<u64> = .None,
+    priv activity: bool = false,
+    priv jobs: u64 = 4,
+    priv json: bool = false,
+    priv help: bool = false,
+}
+
+priv struct UsageError { priv message: str }
+
+priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
+    let opt = Options {}
+    let positional = false
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if positional || !arg.starts_with("-") {
+            if arg.is_empty() { fail UsageError { message: "empty root" } }
+            opt.roots.push(move arg)
+            continue
+        }
+        match arg {
+            "--" => { positional = true },
+            "-h" | "--help" => { opt.help = true },
+            "--dirty" => { opt.dirty_only = true },
+            "--json" => { opt.json = true },
+            "--exclude" | "--sort" | "--stale" | "--jobs" => {
+                if i == args.len() || args[i].is_empty() || args[i].starts_with("--") {
+                    fail UsageError { message: "$arg needs a value" }
+                }
+                let value = args[i].clone()
+                i += 1
+                if arg == "--exclude" {
+                    opt.exclude.push(move value)
+                } else if arg == "--sort" {
+                    if value != "name" && value != "activity" {
+                        fail UsageError { message: "--sort expects name or activity" }
+                    }
+                    opt.activity = value == "activity"
+                } else if arg == "--jobs" {
+                    opt.jobs = std.num.parse_u64(value) ?? 0
+                    if opt.jobs < 1 || opt.jobs > 32 {
+                        fail UsageError { message: "--jobs expects 1 to 32" }
+                    }
+                } else {
+                    opt.stale = (try std.num.parse_u64(value)).ok()
+                    if opt.stale.is_none() {
+                        fail UsageError { message: "--stale expects a nonnegative integer" }
+                    }
+                }
+            },
+            _ => { fail UsageError { message: "unknown option: $arg" } },
+        }
+    }
+    move opt
+}
+
+priv fn age(now: u64, stamp: u64) -> u64 {
+    if now > stamp { now - stamp } else { 0 }
+}
+
+priv fn matches(repo: Repo, opt: Options, now: u64) -> bool {
+    if opt.dirty_only && !dirty(repo) { return false }
+    if opt.stale is .Some(days) {
+        let .Some(stamp) = repo.last_commit else { return false }
+        if age(now, stamp) / 86400 < days { return false }
+    }
+    true
+}
+
+priv fn select_rows(repos: Vec<Repo>, opt: Options, now: u64) -> Vec<Repo> {
+    let rows: Vec<Repo> = []
+    for repo in repos {
+        if matches(repo, opt, now) { rows.push(repo.clone()) }
+    }
+    rows.sort_by { a, b =>
+        if opt.activity {
+            match (a.last_commit, b.last_commit) {
+                (.None, .Some(_)) => .Greater,
+                (.Some(_), .None) => .Less,
+                (.Some(x), .Some(y)) if x != y => y.cmp(x),
+                _ => std.text.cmp(a.path, b.path),
+            }
+        } else if a.name != b.name {
+            std.text.cmp(a.name, b.name)
+        } else {
+            std.text.cmp(a.path, b.path)
+        }
+    }
+    move rows
+}
+
+priv fn visible(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c < 32 || (c >= 127 && c <= 159) {
+            out.push("?")
+        } else {
+            std.text.push_char(mut out, c)
+        }
+    }
+    move out
+}
+
+priv fn last_seen(repo: Repo, now: u64) -> str {
+    let .Some(stamp) = repo.last_commit else { return "never" }
+    let seconds = age(now, stamp)
+    if seconds < 60 { "now" }
+    else if seconds < 3600 { "${seconds / 60}m" }
+    else if seconds < 86400 { "${seconds / 3600}h" }
+    else { "${seconds / 86400}d" }
+}
+
+priv fn count_text(n: Option<u64>) -> str {
+    if n is .Some(v) { "$v" } else { "-" }
+}
+
+priv fn pad(text: str, width: u64) -> str {
+    let n = std.text.str_width(text)
+    if n < width { "$text${std.text.repeat(" ", width - n)}" } else { text.clone() }
+}
+
+priv fn table(repos: Vec<Repo>, now: u64) -> str {
+    if repos.is_empty() { return "No matching repositories.\n" }
+    let rows: Vec<Vec<str>> = [
+        ["REPOSITORY", "BRANCH", "CHANGED", "UNTRACKED", "AHEAD", "BEHIND", "AGE", "PATH"],
+    ]
+    for r in repos {
+        rows.push([
+            visible(r.name), visible(r.branch), "${r.changed}", "${r.untracked}",
+            count_text(r.ahead), count_text(r.behind), last_seen(r, now), visible(r.path),
+        ])
+    }
+    let widths = std.text.column_widths(rows)
+    let out = ""
+    for row in rows {
+        for i in 0..row.len() {
+            if i + 1 == row.len() { out.push(row[i]) }
+            else { out.push(pad(row[i], widths[i] + 2)) }
+        }
+        out.push("\n")
+    }
+    move out
+}
