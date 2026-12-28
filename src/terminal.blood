@@ -1,5 +1,43 @@
 namespace bloodflow
 
+priv fn clipboard() -> Option<std.sys.Command> needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var_non_empty("WAYLAND_DISPLAY").is_some() {
+        if std.sys.which("wl-copy", .AllowScripts) is .Some(program) {
+            let cmd = std.sys.command(program)
+            cmd.args = ["--type", "text/plain"]
+            return .Some(move cmd)
+        }
+    }
+    if std.sys.Env.var_non_empty("DISPLAY").is_some() {
+        if std.sys.which("xclip", .AllowScripts) is .Some(program) {
+            let cmd = std.sys.command(program)
+            cmd.args = ["-selection", "clipboard", "-in"]
+            return .Some(move cmd)
+        }
+    }
+    .None
+}
+
+// Clipboard helpers can fork to serve paste requests. Give them no output
+// pipes to hold open, and pass the original path without a trailing newline.
+priv fn copy_path(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let .Some(cmd) = clipboard() else { return "No clipboard: need wl-copy or xclip and a display" }
+    std.sys.timeout(mut cmd, 2000000000)
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Pipe, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true,
+    }) catch { std.sys.IoError { .. } => { return "Cannot start clipboard tool" } }
+    child.write_all(path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.IoChild.abort(move child)
+            return "Cannot write to clipboard"
+        }
+    }
+    let status = std.sys.IoChild.close_exit(move child) catch {
+        std.sys.IoError { .. } => { return "Clipboard tool failed or timed out" }
+    }
+    if status is .Code { code: 0 } { "" } else { "Clipboard tool failed" }
+}
+
 priv fn session_name(path: str) -> str {
     let base = std.path.file_name(path) ?? "project"
     let name = ""
@@ -196,6 +234,10 @@ priv fn session(mut h: terminal.Host, mut state: Dashboard) -> Action
                 let action = key(mut state, code, mods)
                 match action {
                     .Refresh => { next_scan = 0 },
+                    .CopyPath => {
+                        state.notice = copy_path(state.rows[state.selected].path)
+                        state.copied = state.notice.is_empty()
+                    },
                     .Stay => {},
                     _ => { return action },
                 }

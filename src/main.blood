@@ -41,6 +41,8 @@ priv fn doctor(root: str) -> u8
             out.push("WARN $name: missing on PATH (optional launcher tool)\n")
         }
     }
+    if clipboard() is .Some(cmd) { out.push("OK   clipboard: ${visible(cmd.program)}\n") }
+    else { out.push("WARN clipboard: need wl-copy or xclip and a display (optional)\n") }
     if interactive() { out.push("OK   interactive terminal\n") }
     else { out.push("INFO --tui requires interactive input and output\n") }
     std.sys.Stdio.write_out_no_sigpipe(out) catch {
