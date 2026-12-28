@@ -262,6 +262,43 @@ class Scanner(unittest.TestCase):
                 self.assertFalse(termios.tcgetattr(slave)[3] & termios.ICANON)
                 finish(event)
 
+    def test_failed_launch_only_rolls_back_own_session(self):
+        repo = init(self.root / "project")
+        real = shutil.which("tmux")
+        env = {k: v for k, v in ENV.items()
+               if not k.startswith(("TMUX", "XDG_", "LG_", "LAZYGIT_"))}
+        env.update(HOME=str(self.root), TMUX_TMPDIR=str(self.root),
+                   SHELL="/bin/sh", TERM="xterm-256color")
+
+        def tmux(*args):
+            return subprocess.run([real, *args], cwd=self.root, env=env, timeout=4,
+                                  capture_output=True, text=True).stdout.strip()
+
+        self.addCleanup(tmux, "kill-server")
+        # Keep another session alive so missing sessions are observable.
+        tmux("new-session", "-ds", "other")
+        wrapper = self.root / "tmux"
+        wrapper.write_text(f'#!/bin/sh\n[ "$1" != "$FAIL" ] || exit 1\nexec "{real}" "$@"\n')
+        wrapper.chmod(0o755)
+        (self.root / "lazygit").write_text("#!/bin/sh\nexec sleep 20\n")
+        (self.root / "lazygit").chmod(0o755)
+        for action, message in [("new-window", b"Cannot open Lazygit"),
+                                ("attach-session", b"attach-session failed")]:
+            _, _, expect, finish = self.dashboard(
+                repo, PATH=f"{self.root}:{ENV['PATH']}", FAIL=action, SHELL="/bin/sh")
+            expect(b"BLOODFLOW")
+            expect(message, b"\r")
+            self.assertEqual(tmux("list-sessions", "-F", "#{session_name}"), "other")
+            finish()
+        pane = tmux("new-session", "-dP", "-s", "keep", "-c", repo, "-F", "#{pane_id}")
+        self.assertTrue(pane)
+        _, _, expect, finish = self.dashboard(
+            repo, PATH=f"{self.root}:{ENV['PATH']}", FAIL="new-window")
+        expect(b"BLOODFLOW")
+        expect(b"Cannot open Lazygit", b"\r")
+        self.assertEqual(tmux("list-panes", "-t", "keep", "-F", "#{pane_id}"), pane)
+        finish()
+
     def test_dashboard(self):
         """Keep the dashboard usable even when tmux is missing."""
         init(self.root / "alpha")
