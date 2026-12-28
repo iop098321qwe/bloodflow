@@ -69,6 +69,28 @@ class Scanner(unittest.TestCase):
         init(self.root / "--version")
         self.assertEqual(self.rows("--", "--version")[0]["name"], "--version")
 
+    def test_doctor_checks_required_and_optional_tools_without_scanning(self):
+        # A broken checkout must not affect an environment check.
+        (self.root / ".git").write_text("broken")
+        path = str(self.root)
+        self.assertIn("FAIL git", self.cli("--doctor", PATH=path, status=1).stdout)
+        program = self.root / "git"
+        program.write_text("#!/bin/sh\nexit 1\n")
+        program.chmod(0o755)
+        self.assertIn("FAIL git", self.cli("--doctor", PATH=path, status=1).stdout)
+        program.unlink()
+        program.symlink_to(shutil.which("git"))
+        result = self.cli("--doctor", PATH=path)
+        self.assertEqual(result.stderr, "")
+        for marker in ("OK   git version", "OK   default root", "WARN tmux",
+                       "WARN lazygit", "INFO --tui"):
+            self.assertIn(marker, result.stdout)
+        bad = self.cli("--doctor", BLOODFLOW_ROOT="missing\x1b\nroot", status=1)
+        self.assertIn("FAIL default root: cannot list missing??root", bad.stdout)
+        self.assertIn("OK   tmux", bad.stdout)
+        self.assertIn("OK   lazygit", bad.stdout)
+        self.assertEqual(self.cli("--doctor", "--json", status=2).stdout, "")
+
     def test_discovery(self):
         project = init(self.root / "one project")
         init(project / "nested")

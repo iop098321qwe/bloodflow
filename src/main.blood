@@ -4,6 +4,51 @@ priv fn seconds_now() -> u64 needs { std.sys.Clock } {
     (std.sys.Clock.wall().ns / 1000000000).to_u64()
 }
 
+priv fn interactive() -> bool needs { std.sys.Stdio } {
+    std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
+}
+
+priv fn check_git() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let .Some(path) = std.sys.which("git", .AllowScripts) else { return "" }
+    let cmd = std.sys.command(path)
+    cmd.args = ["--version"]
+    cmd.env = .Some(git_env())
+    std.sys.timeout(mut cmd, 2000000000)
+    let result = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { .. } => { return "" }
+    }
+    if !result.timed_out && result.status is .Code { code: 0 }
+            && result.stdout.starts_with("git version ") {
+        return visible(result.stdout.trim())
+    }
+    ""
+}
+
+priv fn doctor(root: str) -> u8
+        needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let out = "bloodflow $VERSION\n"
+    let version = check_git()
+    if version.is_empty() { out.push("FAIL git: check the installation and PATH\n") }
+    else { out.push("OK   $version\n") }
+    let readable = (try std.sys.Fs.list(root)).is_ok()
+    let path = visible(root)
+    if readable { out.push("OK   default root: $path\n") }
+    else { out.push("FAIL default root: cannot list $path (check BLOODFLOW_ROOT)\n") }
+    for name in ["tmux", "lazygit"] {
+        if std.sys.which(name, .AllowScripts) is .Some(program) {
+            out.push("OK   $name: ${visible(program)}\n")
+        } else {
+            out.push("WARN $name: missing on PATH (optional launcher tool)\n")
+        }
+    }
+    if interactive() { out.push("OK   interactive terminal\n") }
+    else { out.push("INFO --tui requires interactive input and output\n") }
+    std.sys.Stdio.write_out_no_sigpipe(out) catch {
+        std.sys.IoError { .. } => { return 1 }
+    }
+    if version.is_empty() || !readable { 1 } else { 0 }
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let opt = parse_args(std.os.args()) catch {
@@ -22,8 +67,9 @@ pub fn main() -> u8 {
         if opt.roots.is_empty() {
             opt.roots.push(std.sys.Env.var_non_empty("BLOODFLOW_ROOT") ?? ".")
         }
+        if opt.doctor { return doctor(opt.roots[0]) }
         if opt.tui {
-            if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+            if !interactive() {
                 std.sys.Stdio.eprintln("bloodflow: --tui requires an interactive terminal")
                 return 2
             }

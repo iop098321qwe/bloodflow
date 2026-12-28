@@ -16,6 +16,7 @@ Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
   --tui                 Browse, filter and open projects interactively
   --refresh SECONDS     Dashboard scan interval, 1 to 3600 (default: 10)
   --version             Print the installed version and exit
+  --doctor              Check Git, the default root and optional tools
   -h, --help            Show this help
 
 Tracking counts use local refs. No fetch is performed.
@@ -34,6 +35,7 @@ priv struct Options {
     priv query: str = "",
     priv help: bool = false,
     priv version: bool = false,
+    priv doctor: bool = false,
 }
 
 priv struct UsageError { priv message: str }
@@ -54,9 +56,10 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
         match arg {
             "--" => { positional = true },
             "-h" | "--help" => { opt.help = true },
-            "--version" => {
-                if args.len() != 1 { fail UsageError { message: "use --version by itself" } }
-                opt.version = true
+            "--version" | "--doctor" => {
+                if args.len() != 1 { fail UsageError { message: "use $arg by itself" } }
+                opt.version = arg == "--version"
+                opt.doctor = arg == "--doctor"
             },
             "--dirty" => { opt.dirty_only = true },
             "--json" => { opt.json = true },
