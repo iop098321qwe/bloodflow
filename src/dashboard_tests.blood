@@ -53,6 +53,9 @@ test "rendering handles tiny terminals and wide characters" {
     assert frame(state, 44, 9).contains("abcdefg… feature…")
     assert clip("a春b", 3) == "a…"
     assert clip("a春b", 4) == "a春b"
+    assert clip("é春ab", 2) == "é…"
+    assert cell("春", 3) == "春 "
+    assert visible("春👩‍💻") == "春👩‍💻"
 }
 
 test "tmux names are safe targets and preserve distinct directory identities" {
