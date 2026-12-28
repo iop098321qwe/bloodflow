@@ -8,6 +8,7 @@
     "test": "blood test && blood check && blood lint && npm run build && python3 tests/integration.py",
     "benchmark": "npm run build && python3 tests/benchmark.py",
     "benchmark:scale": "npm run benchmark -- 100 250 500 1000",
+    "benchmark:refresh": "npm run build && BLOODFLOW_TEST_REPOS=100 BLOODFLOW_TEST_REFRESHES=100 python3 tests/integration.py Scanner.test_refresh_resources",
     "prepare": "husky"
   },
   "repository": {
