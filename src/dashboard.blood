@@ -13,6 +13,12 @@ priv struct Dashboard {
 @derive(Copy)
 priv enum Action { Stay, Refresh, Quit, Open, Error }
 
+priv fn too_small(cols: u64, height: u64) -> bool { cols < 44 || height < 9 }
+
+priv fn quit_key(code: u32, mods: u8) -> bool {
+    code == 3 || (code == 'c' && mods & terminal.MOD_CTRL != 0)
+}
+
 // Keep the selection on the same checkout when a refresh reorders the list.
 priv fn rebuild(mut state: Dashboard) {
     let old = if state.selected < state.rows.len() {
@@ -30,7 +36,7 @@ priv fn rebuild(mut state: Dashboard) {
 
 priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
     state.notice = ""
-    if code == 3 || (code == 'c' && mods & terminal.MOD_CTRL != 0) { return .Quit }
+    if quit_key(code, mods) { return .Quit }
     if state.editing {
         if code == terminal.KEY_ENTER {
             state.editing = false
@@ -102,8 +108,8 @@ priv fn line(mut out: str, style: str, text: str, width: u64) {
 }
 
 priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
-    if cols < 44 || height < 9 {
-        return "\x1b[H\x1b[J${clip("Resize to 44x9 or press q to quit", cols)}"
+    if too_small(cols, height) {
+        return "\x1b[H${clip("Resize to 44x9 or q to quit", cols)}\x1b[J"
     }
     let width = cols - 1
     let out = "\x1b[H"
@@ -119,9 +125,14 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     } else { state.opt.query.clone() }
     let stale = if state.opt.stale is .Some(n) { "   stale ${n}d+" } else { "" }
     line(mut out, if state.editing { "33" } else { "2" }, " / $query$marker$stale", width)
-    // Reserve 33 cells for the cursor, gaps, counts and an age like 12345d.
-    let size = (width - 33) / 2
-    let title = "   ${cell("REPO", size)} ${cell("BRANCH", size)} CHG   NEW   +    -    AGE"
+    // Keep both names readable at 44 columns; reserve six cells for age.
+    let compact = cols < 66
+    let files: u64 = if compact { 3 } else { 5 }
+    let commits: u64 = if compact { 3 } else { 4 }
+    let size = (width - 15) / 2 - files - commits
+    let title = "   ${cell("REPO", size)} ${cell("BRANCH", size)} "
+    title.push("${cell("CHG", files)} ${cell("NEW", files)} ")
+    title.push("${cell("+", commits)} ${cell("-", commits)} AGE")
     line(mut out, "1", title, width)
     let page = height - 7
     let first = state.selected / page * page
@@ -135,8 +146,8 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
         let prefix = if state.selected == i { " > " } else { "   " }
         let style = if state.selected == i { "1;7" } else if dirty(repo) { "33" } else { "0" }
         let row = "$prefix${cell(repo.name, size)} ${cell(repo.branch, size)} "
-        row.push("${cell("${repo.changed}", 5)} ${cell("${repo.untracked}", 5)} ")
-        row.push("${cell(count_text(repo.ahead), 4)} ${cell(count_text(repo.behind), 4)} ")
+        row.push("${cell("${repo.changed}", files)} ${cell("${repo.untracked}", files)} ")
+        row.push("${cell(count_text(repo.ahead), commits)} ${cell(count_text(repo.behind), commits)} ")
         row.push(last_seen(repo, state.now))
         line(mut out, style, row, width)
     }
