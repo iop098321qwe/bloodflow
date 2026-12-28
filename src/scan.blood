@@ -109,6 +109,11 @@ priv fn git_env() -> Vec<str> needs { std.sys.Env } {
 
 priv const GIT_TIMEOUT_SECONDS: u64 = 10
 
+priv struct Git {
+    priv program: str,
+    priv env: Vec<str>,
+}
+
 priv struct ScanError { priv message: str }
 
 priv fn expired(operation: str) -> ScanError {
@@ -129,11 +134,11 @@ priv fn git_failure(operation: str, output: std.sys.Output) -> ScanError {
     ScanError { message: "git $operation ($status)$detail in" }
 }
 
-priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> str
+priv fn Git.run(tool: Git, path: str, args: Vec<str>) -> str
         needs { std.sys.Process } fails { ScanError } {
-    let cmd = std.sys.command("git")
+    let cmd = std.sys.command(tool.program)
     cmd.cwd = path.clone()
-    cmd.env = .Some(env.clone())
+    cmd.env = .Some(tool.env.clone())
     cmd.args = [
         "--no-optional-locks", "--no-pager", "--git-dir=.git", "--work-tree=.",
         "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
@@ -152,16 +157,16 @@ priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> str
     fail git_failure(args[0], result)
 }
 
-priv fn inspect(path: str, env: Vec<str>) -> Repo
+priv fn inspect(path: str, tool: Git) -> Repo
         needs { std.sys.Process } fails { ScanError } {
-    let text = git(path, env, [
+    let text = tool.run(path, [
         "status", "--porcelain=v2", "--branch", "--ahead-behind",
         "--untracked-files=all", "--ignore-submodules=dirty",
     ])?
     let repo = parse_status(path, text)
     if repo.branch.is_empty() { fail ScanError { message: "git status returned no branch in" } }
     if !text.starts_with("# branch.oid (initial)\n") {
-        let stamp = git(path, env, [
+        let stamp = tool.run(path, [
             "log", "-1", "--format=%ct", "--no-show-signature", "--no-notes",
         ])?
         repo.last_commit = (try std.num.parse_u64(stamp.trim())).ok()
@@ -174,11 +179,14 @@ priv fn inspect(path: str, env: Vec<str>) -> Repo
 
 priv fn scan(opt: Options) -> Report
         needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.tasks.Tasks } {
+    let .Some(program) = std.sys.which("git", .AllowScripts) else {
+        return Report { errors: ["Cannot find git on PATH. Install Git to scan repositories."] }
+    }
     let found = discover(opt.roots, opt.exclude)
     let result = Report { errors: found.errors.clone() }
-    let env = git_env()
+    let tool = Git { program: move program, env: git_env() }
     let data = std.tasks.for_n_bounded(found.paths.len(), opt.jobs) { i =>
-        try inspect(found.paths[i], env)
+        try inspect(found.paths[i], tool)
     }
     for i in 0..data.len() {
         match data[i] {

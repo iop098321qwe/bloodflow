@@ -191,6 +191,24 @@ class Scanner(unittest.TestCase):
         self.assertLess(result.stderr.count("春"), 80)
         self.assertNotIn("\x1b", result.stderr)
 
+    def test_missing_dependencies(self):
+        init(self.root / "first")
+        init(self.root / "second")
+        path = str(self.root)
+        result = self.cli("--json", status=1, PATH=path)
+        self.assertEqual(json.loads(result.stdout), [])
+        self.assertEqual(len(result.stderr.splitlines()), 1)
+        self.assertIn("Cannot find git on PATH", result.stderr)
+        self.assertIn("Usage:", self.cli("--help", PATH=path).stdout)
+        (self.root / "git").symlink_to(shutil.which("git"))
+        self.assertEqual(len(self.rows(PATH=path)), 2)
+        (self.root / "tmux").symlink_to(shutil.which("tmux"))
+        _, _, expect, finish = self.dashboard(PATH=path)
+        expect(b"2/2")
+        expect(b"Cannot find lazygit on PATH", b"\r")
+        expect(b"> second", b"j")
+        finish()
+
     def test_stalled_git_is_reaped(self):
         init(self.root / "healthy")
         slow = init(self.root / "slow")

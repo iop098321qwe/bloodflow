@@ -121,10 +121,10 @@ priv fn git_pane(tools: Launcher, id: str, path: str) -> str needs { std.sys.Pro
 
 priv fn launch(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let .Some(program) = std.sys.which("tmux", .AllowScripts) else {
-        return "Cannot find tmux on PATH"
+        return "Cannot find tmux on PATH. Install tmux to open a session."
     }
     let .Some(lazygit) = std.sys.which("lazygit", .AllowScripts) else {
-        return "Cannot find lazygit on PATH"
+        return "Cannot find lazygit on PATH. Install Lazygit to open the Git window."
     }
     if path.contains("\n") || path.contains("\r") { return "tmux needs a single-line path" }
     if !(std.sys.Fs.exists(std.path.join(path, ".git")) ?? false) {
