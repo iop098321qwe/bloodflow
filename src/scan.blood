@@ -1,0 +1,153 @@
+namespace bloodflow
+
+priv struct Discovery {
+    priv paths: Vec<str> = [],
+    priv errors: Vec<str> = [],
+}
+
+priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sys.Fs } {
+    let result = Discovery {}
+    let skip: Vec<str> = [
+        ".git", ".cache", ".venv", "node_modules", "target", "vendor", "__pycache__",
+    ]
+    let pending: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    for root in roots {
+        let path = std.sys.Fs.resolve(root) catch {
+            std.sys.IoError { .. } => {
+                result.errors.push("cannot resolve $root")
+                continue
+            }
+        }
+        pending.push(move path)
+    }
+    while !pending.is_empty() {
+        let path = pending.pop() ?? ""
+        if !seen.insert(path.clone()) { continue }
+        let entries = std.sys.Fs.list(path) catch {
+            std.sys.IoError { .. } => {
+                result.errors.push("cannot list $path")
+                continue
+            }
+        }
+        for entry in entries {
+            if entry.name == ".git" && (entry.kind is .Dir | .File) {
+                result.paths.push(path.clone())
+            } else if entry.kind is .Dir && !skip.contains(entry.name)
+                    && !exclude.contains(entry.name) {
+                pending.push(std.path.join(path, entry.name))
+            }
+        }
+    }
+    move result
+}
+
+@derive(std.Json)
+priv struct Repo {
+    priv name: str,
+    priv path: str,
+    priv branch: str = "",
+    priv changed: u64 = 0,
+    priv untracked: u64 = 0,
+    priv ahead: Option<u64> = .None,
+    priv behind: Option<u64> = .None,
+    priv last_commit: Option<u64> = .None,
+}
+
+priv fn dirty(repo: Repo) -> bool { repo.changed > 0 || repo.untracked > 0 }
+
+// Non-NUL porcelain quotes newlines in paths. A rename is one record.
+priv fn parse_status(path: str, text: str) -> Repo {
+    let repo = Repo { name: std.path.file_name(path) ?? path.clone(), path: path.clone() }
+    let oid = ""
+    for line in text.lines() {
+        if line.starts_with("# branch.head ") {
+            repo.branch = line[14..].clone()
+        } else if line.starts_with("# branch.oid ") {
+            oid = line[13..].clone()
+        } else if line.starts_with("# branch.ab +") {
+            let counts = line[13..].clone().split(" -")
+            if counts.len() == 2 {
+                repo.ahead = (try std.num.parse_u64(counts[0])).ok()
+                repo.behind = (try std.num.parse_u64(counts[1])).ok()
+            }
+        } else if line.starts_with("? ") {
+            repo.untracked += 1
+        } else if line.starts_with("1 ") || line.starts_with("2 ") || line.starts_with("u ") {
+            repo.changed += 1
+        }
+    }
+    if repo.branch == "(detached)" && oid.len() >= 8 {
+        repo.branch = "@${oid[0..8]}"
+    }
+    move repo
+}
+
+priv struct Report {
+    priv repos: Vec<Repo> = [],
+    priv errors: Vec<str> = [],
+}
+
+// Keep Git pointed at the discovered checkout even when run inside a hook.
+priv fn git_env() -> Vec<str> needs { std.sys.Env } {
+    let env: Vec<str> = ["LC_ALL=C", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"]
+    for name in ["PATH", "HOME", "XDG_CONFIG_HOME"] {
+        if std.sys.Env.var(name) is .Some(value) { env.push("$name=$value") }
+    }
+    move env
+}
+
+priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> Option<str>
+        needs { std.sys.Process } {
+    let cmd = std.sys.command("git")
+    cmd.cwd = path.clone()
+    cmd.env = .Some(env.clone())
+    cmd.args = [
+        "--no-optional-locks", "--no-pager", "--git-dir=.git", "--work-tree=.",
+        "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+        "-c", "color.ui=false",
+    ]
+    for arg in args { cmd.args.push(arg.clone()) }
+    std.sys.timeout(mut cmd, 10000000000)
+    let result = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { .. } => { return .None }
+    }
+    if !result.timed_out && result.status is .Code { code: 0 } {
+        return .Some(result.stdout.clone())
+    }
+    .None
+}
+
+priv fn inspect(path: str, env: Vec<str>) -> Option<Repo> needs { std.sys.Process } {
+    let .Some(text) = git(path, env, [
+        "status", "--porcelain=v2", "--branch", "--ahead-behind",
+        "--untracked-files=all", "--ignore-submodules=dirty",
+    ]) else { return .None }
+    let repo = parse_status(path, text)
+    if repo.branch.is_empty() { return .None }
+    if !text.starts_with("# branch.oid (initial)\n") {
+        let .Some(stamp) = git(path, env, [
+            "log", "-1", "--format=%ct", "--no-show-signature", "--no-notes",
+        ]) else { return .None }
+        repo.last_commit = (try std.num.parse_u64(stamp.trim())).ok()
+        if repo.last_commit.is_none() { return .None }
+    }
+    .Some(move repo)
+}
+
+priv fn scan(opt: Options) -> Report
+        needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.tasks.Tasks } {
+    let found = discover(opt.roots, opt.exclude)
+    let result = Report { errors: found.errors.clone() }
+    let env = git_env()
+    let data = std.tasks.for_n_bounded(found.paths.len(), opt.jobs) { i =>
+        inspect(found.paths[i], env)
+    }
+    for i in 0..data.len() {
+        match data.replace(i, .None) ?? .None {
+            .Some(repo) => result.repos.push(move repo),
+            .None => result.errors.push("Git could not inspect ${found.paths[i]}"),
+        }
+    }
+    move result
+}

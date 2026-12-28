@@ -1,0 +1,42 @@
+namespace bloodflow
+
+test "paths and options may interleave and double dash ends options" {
+    let opt = parse_args(["a", "--dirty", "--exclude", "cache", "b", "--", "-c"])?
+    assert opt.roots.len() == 3 && opt.roots[2] == "-c"
+    assert opt.exclude[0] == "cache" && opt.dirty_only
+}
+
+test "reject incomplete filters, invalid counts and unknown switches" {
+    assert (try parse_args(["--stale"])).is_err()
+    assert (try parse_args(["--stale", "-1"])).is_err()
+    assert (try parse_args(["--sort", "newest"])).is_err()
+    assert (try parse_args(["--bogus"])).is_err()
+    assert (try parse_args(["--jobs", "0"])).is_err()
+    assert (try parse_args(["--jobs", "33"])).is_err()
+}
+
+test "stale cutoff is inclusive and dirty includes untracked files" {
+    let opt = parse_args(["--stale", "1", "--dirty"])?
+    let repo = Repo { name: "a", path: "/a", untracked: 1 }
+    assert !matches(repo, opt, 86401)
+    repo.last_commit = .Some(1)
+    assert matches(repo, opt, 86401)
+    assert !matches(repo, opt, 86400)
+    repo.untracked = 0
+    assert !matches(repo, opt, 86401)
+}
+
+test "sort by recent activity with ties ordered by path and unborn last" {
+    let repos: Vec<Repo> = [
+        Repo { name: "a", path: "/a" },
+        Repo { name: "c", path: "/c", last_commit: .Some(7) },
+        Repo { name: "b", path: "/b", last_commit: .Some(7) },
+    ]
+    let rows = select_rows(repos, Options { activity: true }, 42)
+    assert rows[0].name == "b" && rows[2].name == "a"
+    assert table(rows, 42).contains("never")
+}
+
+test "terminal text neutralizes embedded control characters" {
+    assert visible("x\n\t\x1b[1m") == "x???[1m"
+}

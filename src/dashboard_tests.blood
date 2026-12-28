@@ -1,0 +1,68 @@
+namespace bloodflow
+
+priv fn sample() -> Dashboard {
+    let state = Dashboard { opt: Options {} }
+    state.report.repos = [
+        Repo { name: "alpha", path: "/a", branch: "main", changed: 1 },
+        Repo { name: "beta", path: "/b", branch: "dev", last_commit: .Some(10) },
+    ]
+    rebuild(mut state)
+    move state
+}
+
+test "dashboard preserves focus across sorting and bounds navigation" {
+    let state = sample()
+    let _ = key(mut state, 'j', 0)
+    let _ = key(mut state, terminal.KEY_DOWN, 0)
+    assert state.selected == 1
+    let _ = key(mut state, 's', 0)
+    assert state.selected == 0 && state.rows[0].name == "beta"
+    assert key(mut state, 'e', 0) is .Stay
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Open
+    let _ = key(mut state, 'd', 0)
+    assert state.rows.len() == 1 && state.rows[0].name == "alpha"
+    assert key(mut state, 'r', 0) is .Refresh
+    assert key(mut state, 'q', 0) is .Quit
+}
+
+test "search captures shortcuts, matches a branch and handles empty results" {
+    let state = sample()
+    for code in "/Dev".chars() { let _ = key(mut state, code, 0) }
+    assert state.rows.len() == 1 && state.rows[0].name == "beta"
+    assert key(mut state, 'q', 0) is .Stay
+    assert state.rows.is_empty()
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
+    let _ = key(mut state, terminal.KEY_ESCAPE, 0)
+    assert state.rows.len() == 2
+}
+
+test "rendering handles tiny terminals and wide characters" {
+    let state = sample()
+    assert frame(state, 80, 24).contains("alpha")
+    assert frame(state, 80, 24).contains("Enter Lazygit in tmux")
+    for cols in [44u64, 80u64, 100u64] {
+        assert frame(state, cols, 16).contains("AGE")
+        assert frame(state, cols, 16).contains("never")
+    }
+    assert frame(state, 32, 8).contains("Resize")
+    assert clip("a春b", 3) == "a…"
+    assert clip("a春b", 4) == "a春b"
+}
+
+test "tmux names are safe targets and preserve distinct directory identities" {
+    assert session_name("/one/my.repo: dev") == "my-repo-dev"
+    assert session_name("/two/--") == "project"
+    assert session_name("/work/bloodflow") == "bloodflow"
+    assert tmux_dir("/a/#{name};") == "/a/##{name}\\;"
+    let rows = "first /other/demo\nsecond /work/demo\nthird /work/demo new\n"
+    assert target_at(rows, "/work/demo") == "second"
+    assert target_at(rows, "/work/demo new") == "third"
+    assert target_at(rows, "/demo").is_empty()
+}
+
+test "reject inconsistent dashboard options" {
+    assert (try parse_args(["--tui", "--json"])).is_err()
+    assert (try parse_args(["--tui", "--refresh", "0"])).is_err()
+    assert (try parse_args(["--refresh", "2"])).is_err()
+}

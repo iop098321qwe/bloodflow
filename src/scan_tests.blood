@@ -1,0 +1,33 @@
+namespace bloodflow
+
+test "find nested checkouts and linked worktrees once, skipping build trees" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/work/first/.git")?
+        std.sys.Fs.make_dir_all("/work/first/nested")?
+        std.sys.write_text("/work/first/nested/.git", "gitdir: elsewhere")?
+        std.sys.Fs.make_dir_all("/work/node_modules/dependency/.git")?
+        std.sys.Fs.make_dir_all("/work/archive/old/.git")?
+        let result = discover(["/work", "/work/first"], ["archive"])
+        assert result.errors.is_empty()
+        assert result.paths.len() == 2
+        assert result.paths.contains("/work/first")
+        assert result.paths.contains("/work/first/nested")
+    }
+}
+
+test "porcelain records count paths once, including renames and conflicts" {
+    let text = "# branch.head dev\n# branch.ab +3 -2\n1 MM x\n2 R. x\nu UU x\n? a\n? b\n"
+    let repo = parse_status("/work/project", text)
+    assert repo.name == "project"
+    assert repo.branch == "dev"
+    assert repo.changed == 3 && repo.untracked == 2
+    assert repo.ahead == .Some(3) && repo.behind == .Some(2)
+    assert dirty(repo)
+}
+
+test "detached HEAD has a short identity and unknown tracking counts" {
+    let repo = parse_status("/project", "# branch.oid abcdef1234\n# branch.head (detached)\n")
+    assert repo.branch == "@abcdef12"
+    assert repo.ahead.is_none() && repo.behind.is_none()
+    assert !dirty(repo)
+}

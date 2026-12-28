@@ -1,0 +1,275 @@
+"""Black-box checks against disposable Git worktrees. Run after building."""
+
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import subprocess
+import tempfile
+import termios
+import time
+import unittest
+
+
+BIN = Path(__file__).resolve().parents[1] / "bloodflow"
+ENV = {k: v for k, v in os.environ.items()
+       if not k.startswith(("GIT_", "BLOODFLOW_"))}
+ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+           GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
+           GIT_AUTHOR_EMAIL="test@example.org", GIT_COMMITTER_EMAIL="test@example.org")
+
+
+def git(path, *args, **env):
+    return subprocess.run(
+        ["git", "-C", path, *args], env=ENV | env, check=True,
+        capture_output=True, text=True,
+    ).stdout.strip()
+
+
+def init(path, *, commit=True):
+    path.mkdir(parents=True)
+    git(path, "init", "-q", "-b", "main")
+    if commit:
+        (path / "file").write_text("initial\n")
+        git(path, "add", "file")
+        git(path, "commit", "-qm", "initial",
+            GIT_COMMITTER_DATE="2020-01-01T00:00:00Z")
+    return path
+
+
+class Scanner(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def cli(self, *args, status=0, **env):
+        result = subprocess.run(
+            [BIN, *args], cwd=self.root, env=ENV | env, capture_output=True,
+            text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, status, result.stderr)
+        return result
+
+    def rows(self, *args, **env):
+        return json.loads(self.cli("--json", *args, **env).stdout)
+
+    def test_discovery(self):
+        project = init(self.root / "one project")
+        init(project / "nested")
+        init(self.root / "vendor" / "lib")
+        init(self.root / "skip" / "temp")
+        (project / "cycle").symlink_to(self.root)
+        linked = self.root / "linked"
+        git(project, "worktree", "add", "--detach", str(linked))
+        rows = self.rows(".", project, "--exclude", "skip")
+        self.assertEqual([r["name"] for r in rows], ["linked", "nested", "one project"])
+        self.assertEqual(rows[0]["branch"], "@" + git(linked, "rev-parse", "HEAD")[:8])
+        self.assertEqual(self.rows(BLOODFLOW_ROOT=str(linked)), rows[:1])
+        self.assertEqual(self.rows("--dirty", linked), [])
+        self.assertEqual(self.rows("--dirty"), rows[2:])
+        self.assertIn("REPOSITORY", self.cli().stdout)
+
+    def test_dirty_counts_and_no_writes(self):
+        repo = init(self.root / 'x "quoted"\n\x1b[31m')
+        git(repo, "mv", "file", "renamed")
+        (repo / "renamed").write_text("also modified\n")
+        subdir = repo / "new"
+        subdir.mkdir()
+        (subdir / "one\n? fake").touch()
+        (subdir / "two").touch()
+        index = repo / ".git/index"
+        before = index.read_bytes(), index.stat().st_mtime_ns
+        rows = self.rows("--dirty", GIT_DIR="/missing")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["path"], str(repo))
+        self.assertEqual((rows[0]["changed"], rows[0]["untracked"]), (1, 2))
+        self.assertNotIn("\x1b", self.cli().stdout)
+        self.assertEqual(before, (index.read_bytes(), index.stat().st_mtime_ns))
+
+    def test_activity_and_diverged_local_upstream(self):
+        init(self.root / "a", commit=False)
+        init(self.root / "b")
+        repo = init(self.root / "c")
+        git(repo, "switch", "-qc", "upstream")
+        git(repo, "commit", "-qm", "other", "--allow-empty")
+        git(repo, "switch", "-q", "main")
+        git(repo, "commit", "-qm", "local", "--allow-empty")
+        git(repo, "branch", "--set-upstream-to=upstream")
+        rows = self.rows("--sort", "activity")
+        self.assertEqual(self.rows("--jobs", "1", "--sort", "activity"), rows)
+        self.assertEqual([r["name"] for r in rows], ["c", "b", "a"])
+        self.assertEqual((rows[0]["ahead"], rows[0]["behind"]), (1, 1))
+        self.assertIsNone(rows[1]["ahead"])
+        self.assertEqual(rows[1]["last_commit"], 1577836800)
+        self.assertIsNone(rows[2]["last_commit"])
+        self.assertEqual(self.rows("--stale", "30"), rows[1:2])
+
+    def test_bad_input_and_partial_results(self):
+        self.assertIn("Usage: bloodflow", self.cli("--help").stdout)
+        self.assertEqual(self.rows(), [])
+        error = self.cli("--oops", status=2).stderr
+        self.assertTrue(error.startswith("bloodflow:"))
+        self.assertIn("--help", error)
+        self.assertIn("terminal", self.cli("--tui", status=2).stderr)
+        init(self.root / "good")
+        (self.root / "bad").mkdir()
+        (self.root / "bad/.git").write_text("gitdir: missing")
+        result = self.cli("--json", ".", "missing", status=1)
+        self.assertEqual([r["name"] for r in json.loads(result.stdout)], ["good"])
+        self.assertIn("bad", result.stderr)
+        self.assertIn("missing", result.stderr)
+
+    def test_dashboard(self):
+        """Keep the dashboard usable even when tmux is missing."""
+        init(self.root / "alpha")
+        beta = init(self.root / "beta project")
+        (beta / "new").touch()
+        (self.root / "git").symlink_to(shutil.which("git"))
+        env = ENV | dict(PATH=str(self.root), TERM="xterm-256color")
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        termios.tcsetwinsize(slave, (16, 90))
+        before = termios.tcgetattr(slave)
+        proc = subprocess.Popen([BIN, "--tui", "--refresh", "1"], env=env,
+                                cwd=self.root, stdin=slave, stdout=slave, stderr=slave)
+
+        def expect(marker, keys=b""):
+            if keys:
+                os.write(master, keys)
+            data = b""
+            end = time.monotonic() + 4
+            while time.monotonic() < end:
+                if select.select([master], [], [], max(0, end - time.monotonic()))[0]:
+                    data += os.read(master, 65536)
+                    if marker in data and b"\x1b[J" in data.split(marker, 1)[1]:
+                        return
+            self.fail(f"expected {marker!r}, exit={proc.poll()}, tail={data[-600:]!r}")
+
+        try:
+            expect(b"2/2")
+            expect(b"> beta project", b"\x1b[B")
+            expect(b"1/2   dirty", b"d")
+            expect(b"2/2   all", b"d")
+            expect(b"1/2", b"/ALPHA\r")
+            expect(b"2/2", b"\x1b")
+            expect(b"activity", b"s")
+            init(self.root / "gamma")
+            expect(b"3/3")  # timer, without key input
+            expect(b"1/3", b"/beta\r")
+            expect(b"Cannot find tmux", b"\r")
+            init(self.root / "delta")
+            expect(b"1/4", b"r")
+            os.write(master, b"q")
+            self.assertEqual(proc.wait(timeout=3), 0)
+            self.assertEqual(termios.tcgetattr(slave), before)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+    def test_tmux_projects(self):
+        """Use real clients, with a private socket, HOME and offline Lazygit."""
+        first = init(self.root / "one/shared repo")
+        second = init(self.root / "two/shared repo")
+        existing = init(self.root / "third repo")
+        env = {k: v for k, v in ENV.items()
+               if not k.startswith(("TMUX", "XDG_", "LG_", "LAZYGIT_"))}
+        env.update(HOME=str(self.root), TMUX_TMPDIR=str(self.root),
+                   SHELL="/bin/sh", TERM="xterm-256color")
+        config = self.root / ".config/lazygit/config.yml"
+        config.parent.mkdir(parents=True)
+        config.write_text("disableStartupPopups: true\ngit:\n  autoFetch: false\n"
+                          "update:\n  method: never\n")
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        termios.tcsetwinsize(slave, (25, 110))
+
+        def tmux(*args, check=True):
+            return subprocess.run(
+                ["tmux", *args], env=env, cwd=self.root, check=check,
+                capture_output=True, text=True, timeout=3,
+            ).stdout.strip()
+
+        def start(*args):
+            proc = subprocess.Popen(args, env=env, cwd=self.root,
+                                    stdin=slave, stdout=slave, stderr=slave)
+            self.addCleanup(proc.wait, 3)
+            self.addCleanup(proc.kill)
+            return proc
+
+        def wait_for(marker):
+            end = time.monotonic() + 6
+            data = b""
+            while time.monotonic() < end:
+                if select.select([master], [], [], 0.1)[0]:
+                    data += os.read(master, 65536)
+                    if marker in data:
+                        return
+            self.fail(f"expected {marker!r}: {data[-500:]!r}")
+
+        def focused(path):
+            end = time.monotonic() + 6
+            while time.monotonic() < end:
+                if select.select([master], [], [], 0.05)[0]:
+                    os.read(master, 65536)
+                client = tmux("list-clients", "-F", "#{session_name} #{pane_id} "
+                              "#{pane_current_command} #{pane_current_path}", check=False)
+                if client.endswith(f" lazygit {path}"):
+                    return client.split(" ", 2)[:2]
+            self.fail(f"expected focused Lazygit in {path}, got {client!r}")
+
+        # Start outside tmux with no server. Detaching must resume BloodFlow.
+        self.addCleanup(tmux, "kill-server", check=False)
+        standalone = start(BIN, "--tui", first)
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"\r")
+        session, pane = focused(first)
+        self.assertEqual(session, "shared-repo")
+        windows = tmux("list-windows", "-t", session, "-F",
+                       "#{window_name} #{pane_current_path}")
+        self.assertEqual(windows.splitlines(), [f"terminal {first}", f"lazygit {first}"])
+        tmux("detach-client", "-s", session)
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"q")
+        self.assertEqual(standalone.wait(timeout=3), 0)
+
+        # A manually named project session can have a shell named "lazygit".
+        # Keep that process running and create exactly one real Lazygit window.
+        shell = tmux("new-session", "-dP", "-s", "manual", "-c", existing,
+                     "-n", "lazygit", "-F", "#{pane_id}")
+        original = tmux("display-message", "-p", "-t", shell, "#{pane_pid}")
+        standalone = start(BIN, "--tui", existing)
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"\r")
+        self.assertEqual(focused(existing)[0], "manual")
+        self.assertEqual(tmux("display-message", "-p", "-t", shell, "#{pane_pid}"), original)
+        self.assertEqual(len(tmux("list-windows", "-t", "manual").splitlines()), 2)
+        tmux("detach-client", "-s", "manual")
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"q")
+        self.assertEqual(standalone.wait(timeout=3), 0)
+
+        # Launch from a real tmux client; focus an existing pane, then a namesake.
+        tmux("select-window", "-t", f"{session}:terminal")
+        start("tmux", "new-session", "-s", "dashboard", "--",
+              BIN, "--tui", first, second)
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"\r")
+        self.assertEqual(focused(first), [session, pane])
+        self.assertEqual(tmux("list-windows", "-t", session, "-F", "#{window_id}").count("@"), 2)
+        tmux("switch-client", "-t", "dashboard")
+        wait_for(b"BLOODFLOW")
+        os.write(master, b"j\r")
+        other, _ = focused(second)
+        self.assertNotEqual(session, other)
+        self.assertEqual(tmux("display-message", "-p", "-t", pane,
+                              "#{pane_current_command}"), "lazygit")
+
+
+if __name__ == "__main__":
+    unittest.main()
