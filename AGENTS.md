@@ -43,7 +43,10 @@ Check manifests and scripts before changing a workflow.
 
 ## Tracked Files Overview
 
-- `.github/workflows/docs.yml`: documentation checks and optional Pages.
+- `.github/workflows/aur.yml`: gated AUR publication.
+- `.github/workflows/ci.yml`: Arch package and application checks.
+- `.github/workflows/pages.yml`: documentation and pacman hosting.
+- `.github/workflows/release.yml`: stable release signing and uploads.
 - `.gitignore`: dependency directories, caches and local executable.
 - `.husky/commit-msg`: invoke Commitlint on the proposed message.
 - `.versionrc.cjs`: release section mappings and hidden types.
@@ -53,10 +56,20 @@ Check manifests and scripts before changing a workflow.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
 - `docs/README.md`: link to the project guide.
+- `docs/packaging.md`: Arch installation and release operations.
 - `docs/testing.md`: trial method, observations and benchmark results.
 - `package-lock.json`: npm dependency lock.
 - `package.json`: contributor scripts and dependencies.
 - `package.lock`: locked Blood packages.
+- `packaging/arch/Dockerfile`: Arch test and build environment.
+- `packaging/arch/build.sh`: archives, recipes, packages and databases.
+- `packaging/arch/sign.sh`: sign packages, databases and checksums.
+- `packaging/arch/test.sh`: disposable pacman lifecycle checks.
+- `packaging/arch/validate.sh`: build and test with a temporary key.
+- `packaging/aur/bloodflow-bin/PKGBUILD.in`: binary recipe template.
+- `packaging/aur/bloodflow/PKGBUILD.in`: source recipe template.
+- `packaging/bloodflow.asc`: public release verification key.
+- `packaging/release.sh`: select stable releases and verify assets.
 - `site/`: generated Zensical output, summarized here as one directory.
 - `src/cli.blood`: options, filtering, sorting and tabular output.
 - `src/cli_tests.blood`: CLI behavior and display checks.
@@ -103,9 +116,11 @@ Check manifests and scripts before changing a workflow.
 
 ## CI and Release
 
-- The docs workflow builds on relevant pushes. Deployment requires main,
-  configured GitHub Pages and the repository variable `PUBLISH_PAGES=true`.
-- Verify the application locally with `npm test`; CI builds documentation.
+- Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker
+  and GnuPG. Keep signing secrets out of builds and pull requests.
+- Publish stable tags from main with signing approval. Pages combines
+  docs and signed packages when `PUBLISH_PAGES=true`. See
+  `docs/packaging.md` for AUR activation and release recovery.
 - Use Conventional Commits for every authored commit, including
   documentation: `type(scope): subject`. Omit the scope when it
   would merely repeat the subject.
