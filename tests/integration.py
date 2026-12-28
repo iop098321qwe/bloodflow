@@ -196,6 +196,13 @@ class Scanner(unittest.TestCase):
         self.assertEqual(rows[1]["last_commit"], 1577836800)
         self.assertIsNone(rows[2]["last_commit"])
         self.assertEqual(self.rows("--stale", "30"), rows[1:2])
+        _, _, expect, finish = self.dashboard()
+        expect(b"Shown: 3 clean  0 dirty  1 ahead  1 behind")
+        expect(b"Shown: 0 clean  0 dirty  0 ahead  0 behind", b"d")
+        (repo / "new").touch()
+        expect(b"Shown: 0 clean  1 dirty  1 ahead  1 behind", b"r")
+        expect(b"Shown: 1 clean  0 dirty  0 ahead  0 behind", b"d/b\r")
+        finish()
 
     def test_bad_input_and_partial_results(self):
         self.assertIn("Usage: bloodflow", self.cli("--help").stdout)
