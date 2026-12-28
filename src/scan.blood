@@ -97,8 +97,12 @@ priv fn git_env() -> Vec<str> needs { std.sys.Env } {
     move env
 }
 
-priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> Option<str>
-        needs { std.sys.Process } {
+priv const GIT_TIMEOUT_SECONDS: u64 = 10
+
+priv struct ScanError { priv message: str = "Git could not inspect" }
+
+priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> str
+        needs { std.sys.Process } fails { ScanError } {
     let cmd = std.sys.command("git")
     cmd.cwd = path.clone()
     cmd.env = .Some(env.clone())
@@ -108,31 +112,33 @@ priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> Option<str>
         "-c", "color.ui=false",
     ]
     for arg in args { cmd.args.push(arg.clone()) }
-    std.sys.timeout(mut cmd, 10000000000)
+    std.sys.timeout(mut cmd, GIT_TIMEOUT_SECONDS * 1000000000)
+    let timeout = "git ${args[0]} timed out after ${GIT_TIMEOUT_SECONDS}s in"
     let result = std.sys.Process.run_status(cmd) catch {
-        std.sys.IoError { .. } => { return .None }
+        std.sys.IoError { kind: .TimedOut, .. } => { fail ScanError { message: move timeout } },
+        std.sys.IoError { .. } => { fail ScanError {} }
     }
-    if !result.timed_out && result.status is .Code { code: 0 } {
-        return .Some(result.stdout.clone())
-    }
-    .None
+    if result.timed_out { fail ScanError { message: move timeout } }
+    if result.status is .Code { code: 0 } { return result.stdout.clone() }
+    fail ScanError {}
 }
 
-priv fn inspect(path: str, env: Vec<str>) -> Option<Repo> needs { std.sys.Process } {
-    let .Some(text) = git(path, env, [
+priv fn inspect(path: str, env: Vec<str>) -> Repo
+        needs { std.sys.Process } fails { ScanError } {
+    let text = git(path, env, [
         "status", "--porcelain=v2", "--branch", "--ahead-behind",
         "--untracked-files=all", "--ignore-submodules=dirty",
-    ]) else { return .None }
+    ])?
     let repo = parse_status(path, text)
-    if repo.branch.is_empty() { return .None }
+    if repo.branch.is_empty() { fail ScanError {} }
     if !text.starts_with("# branch.oid (initial)\n") {
-        let .Some(stamp) = git(path, env, [
+        let stamp = git(path, env, [
             "log", "-1", "--format=%ct", "--no-show-signature", "--no-notes",
-        ]) else { return .None }
+        ])?
         repo.last_commit = (try std.num.parse_u64(stamp.trim())).ok()
-        if repo.last_commit.is_none() { return .None }
+        if repo.last_commit.is_none() { fail ScanError {} }
     }
-    .Some(move repo)
+    move repo
 }
 
 priv fn scan(opt: Options) -> Report
@@ -141,12 +147,12 @@ priv fn scan(opt: Options) -> Report
     let result = Report { errors: found.errors.clone() }
     let env = git_env()
     let data = std.tasks.for_n_bounded(found.paths.len(), opt.jobs) { i =>
-        inspect(found.paths[i], env)
+        try inspect(found.paths[i], env)
     }
     for i in 0..data.len() {
-        match data.replace(i, .None) ?? .None {
-            .Some(repo) => result.repos.push(move repo),
-            .None => result.errors.push("Git could not inspect ${found.paths[i]}"),
+        match data[i] {
+            .Ok(repo) => result.repos.push(repo.clone()),
+            .Err(err) => result.errors.push("${err.message} ${found.paths[i]}"),
         }
     }
     move result
