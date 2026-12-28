@@ -75,13 +75,14 @@ priv fn target_at(rows: str, path: str) -> str {
 priv struct Launcher {
     priv tmux: str,
     priv lazygit: Option<str> = .None,
+    priv timeout_ns: u64 = 5000000000,
 }
 
 priv fn Launcher.run(tools: Launcher, move args: Vec<str>) -> Option<str>
         needs { std.sys.Process } {
     let cmd = std.sys.command(tools.tmux)
     cmd.args = move args
-    std.sys.timeout(mut cmd, 5000000000)
+    std.sys.timeout(mut cmd, tools.timeout_ns)
     let output = std.sys.Process.run_status(cmd) catch {
         std.sys.IoError { .. } => { return .None }
     }
@@ -93,6 +94,24 @@ priv fn Launcher.run(tools: Launcher, move args: Vec<str>) -> Option<str>
 
 priv const PANE_TARGET: str = "#{session_id}:#{window_id}.#{pane_id}"
 
+// The tmux output protocol has one record per line. Skip incompatible
+// paths at the source, before any path can be mistaken for another row.
+priv const SINGLE_LINE_SESSION: str = "#{==:#{m/r:[\r\n],#{session_path}},0}"
+
+priv fn session_paths() -> Set<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let paths: Set<str> = Set.new()
+    let .Some(program) = std.sys.which("tmux", .AllowScripts) else { return move paths }
+    let tools = Launcher { tmux: move program, timeout_ns: 500000000 }
+    let rows = tools.run([
+        "list-panes", "-a", "-F", "#{session_path}",
+        "-f", "#{&&:#{==:#{pane_dead},0},$SINGLE_LINE_SESSION}",
+    ]) ?? ""
+    for path in rows.lines() {
+        if path.starts_with("/") { let _ = paths.insert(path.clone()) }
+    }
+    move paths
+}
+
 priv struct ProjectSession {
     priv id: str = "",
     priv initial_pane: str = "",
@@ -101,7 +120,9 @@ priv struct ProjectSession {
 
 priv fn project_session(tools: Launcher, path: str) -> ProjectSession needs { std.sys.Process } {
     // A stopped server has no sessions. Use exact names only for collision checks.
-    let sessions = tools.run(["list-sessions", "-F", "#{session_id} #{session_path}"]) ?? ""
+    let sessions = tools.run([
+        "list-sessions", "-F", "#{session_id} #{session_path}", "-f", SINGLE_LINE_SESSION,
+    ]) ?? ""
     let existing = target_at(sessions, path)
     if !existing.is_empty() { return ProjectSession { id: move existing } }
     let base = session_name(path)
@@ -158,7 +179,7 @@ priv fn project_pane(tools: Launcher, project: ProjectSession, path: str) -> str
     }
     let panes = tools.run([
         "list-panes", "-s", "-t", project.id.clone(), "-F", "$PANE_TARGET #{pane_current_path}",
-        "-f", "#{&&:#{==:#{pane_dead},0},$command}",
+        "-f", "#{&&:#{&&:#{==:#{pane_dead},0},$command},#{==:#{m/r:[\r\n],#{pane_current_path}},0}}",
     ]) ?? ""
     let existing = target_at(panes, path)
     if !existing.is_empty() { return move existing }
@@ -231,6 +252,7 @@ priv fn session(mut h: terminal.Host, mut state: Dashboard) -> Action
     loop {
         if h.now() >= next_scan {
             state.report = scan(state.opt)
+            state.sessions = session_paths()
             state.now = seconds_now()
             rebuild(mut state)
             next_scan = h.now() + state.opt.refresh * 1000000000

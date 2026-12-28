@@ -3,6 +3,7 @@ namespace bloodflow
 priv struct Dashboard {
     priv opt: Options,
     priv report: Report = Report {},
+    priv sessions: Set<str> = Set.new(),
     priv rows: Vec<Repo> = [],
     priv selected: u64 = 0,
     priv preferred_path: str = "",
@@ -139,6 +140,7 @@ priv fn shortcuts(mut out: str, width: u64, height: u64) {
         " d Dirty only   s Sort   r Refresh",
         " Enter  Lazygit    t  Project terminal",
         " y      Copy repository path",
+        " T      Live tmux session",
         " ? or Esc close       q or Ctrl+C quit",
     ]
     let top = (height - lines.len()) / 2 + 1
@@ -186,9 +188,10 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
             continue
         }
         let repo = state.rows[i]
-        let prefix = if state.selected == i { " > " } else { "   " }
+        let active = if state.sessions.contains(repo.path) { "T" } else { " " }
+        let cursor = if state.selected == i { "> " } else { "  " }
         let style = if state.selected == i { "1;7" } else if dirty(repo) { "33" } else { "0" }
-        let row = "$prefix${cell(repo.name, size)} ${cell(repo.branch, size)} "
+        let row = "$active$cursor${cell(repo.name, size)} ${cell(repo.branch, size)} "
         row.push("${cell("${repo.changed}", files)} ${cell("${repo.untracked}", files)} ")
         row.push("${cell(count_text(repo.ahead), commits)} ${cell(count_text(repo.behind), commits)} ")
         row.push(last_seen(repo, state.now))
@@ -205,7 +208,9 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     } else if !state.report.errors.is_empty() {
         line(mut out, "31", " ${state.report.errors.len()} errors: ${state.report.errors[0]}", width)
     } else {
-        line(mut out, "2", " CHG tracked   NEW untracked   + ahead   - behind", width)
+        let legend = " CHG tracked   NEW untracked   + ahead   - behind"
+        if !state.sessions.is_empty() { legend = " T tmux  $legend" }
+        line(mut out, "2", legend, width)
     }
     if state.editing {
         line(mut out, "1", " Type to filter   Enter apply   Esc clear", width)

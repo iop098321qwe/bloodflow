@@ -94,7 +94,7 @@ Check manifests and scripts before changing a workflow.
 - Parse options once. Discover working trees and run bounded read-only
   Git commands. Collect errors separately from successful results.
 - Both interfaces use the same filtering and sorting. Restore terminal
-  settings before starting a child or returning to the shell.
+  settings before handing control to tmux or returning to the shell.
 
 ## Commands
 
@@ -182,7 +182,8 @@ Check manifests and scripts before changing a workflow.
 ## Dependencies and Services
 
 - Use the pinned Blood terminal package and local Git commands.
-- Keep scanning offline. Only launch external programs on a user action.
+- Keep scanning offline. Only the dashboard queries tmux for live panes,
+  once per refresh. Open windows and write the clipboard only on demand.
 
 ## Troubleshooting
 

@@ -92,6 +92,15 @@ test "shortcut help is modal and question marks remain searchable" {
     assert state.opt.query == "?" && !state.showing_help
 }
 
+test "tmux markers follow checkout paths through sorting" {
+    let state = sample()
+    let _ = state.sessions.insert("/b")
+    assert frame(state, 44, 9).contains("T  beta")
+    let _ = key(mut state, 'j', 0)
+    let _ = key(mut state, 's', 0)
+    assert frame(state, 80, 20).contains("T> beta")
+}
+
 test "tmux names are safe targets and preserve distinct directory identities" {
     assert session_name("/one/my.repo: dev") == "my-repo-dev"
     assert session_name("/two/--") == "project"
