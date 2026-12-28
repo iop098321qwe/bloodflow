@@ -1,0 +1,38 @@
+name: Documentation and pacman repository
+on:
+  push:
+    paths: [README.md, AGENTS.md, 'docs/**', zensical.toml, .github/workflows/pages.yml]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency: pages-${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'production' || github.ref }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - run: |
+          pip install zensical==0.1.8
+          rm -rf site
+          zensical build --clean
+          cp packaging/bloodflow.asc site/
+          bash packaging/release.sh pages latest "$RUNNER_TEMP/assets"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+  deploy:
+    if: vars.PUBLISH_PAGES == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: build
+    runs-on: ubuntu-latest
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
