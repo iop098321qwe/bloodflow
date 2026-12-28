@@ -10,10 +10,11 @@ priv struct Dashboard {
     priv editing: bool = false,
     priv showing_help: bool = false,
     priv notice: str = "",
+    priv copied: bool = false,
 }
 
 @derive(Copy)
-priv enum Action { Stay, Refresh, Quit, Open, Error }
+priv enum Action { Stay, Refresh, Quit, Open, CopyPath, Error }
 
 priv fn too_small(cols: u64, height: u64) -> bool { cols < 44 || height < 9 }
 
@@ -43,6 +44,7 @@ priv fn rebuild(mut state: Dashboard) {
 
 priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
     state.notice = ""
+    state.copied = false
     if quit_key(code, mods) { return .Quit }
     if state.editing {
         if code == terminal.KEY_ENTER {
@@ -95,6 +97,8 @@ priv fn key(mut state: Dashboard, code: u32, mods: u8) -> Action {
             state.selected = 0
         } else if code == 'G' || code == terminal.KEY_END {
             state.selected = state.rows.len() - 1
+        } else if code == 'y' {
+            return .CopyPath
         } else if code == terminal.KEY_ENTER {
             state.preferred_path = state.rows[state.selected].path.clone()
             return .Open
@@ -134,6 +138,7 @@ priv fn shortcuts(mut out: str, width: u64, height: u64) {
         " / Search   Enter apply   Esc clear",
         " d Dirty only   s Sort   r Refresh",
         " Enter  Open Lazygit in tmux",
+        " y      Copy repository path",
         " ? or Esc close       q or Ctrl+C quit",
     ]
     let top = (height - lines.len()) / 2 + 1
@@ -193,7 +198,9 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
         "${state.selected + 1}/$shown  ${state.rows[state.selected].path}"
     } else { "" }
     line(mut out, "36", " $path", width)
-    if !state.notice.is_empty() {
+    if state.copied {
+        line(mut out, "32", " Repository path copied", width)
+    } else if !state.notice.is_empty() {
         line(mut out, "31", " ${state.notice}", width)
     } else if !state.report.errors.is_empty() {
         line(mut out, "31", " ${state.report.errors.len()} errors: ${state.report.errors[0]}", width)

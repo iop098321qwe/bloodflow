@@ -402,6 +402,34 @@ class Scanner(unittest.TestCase):
         self.assertNotIn(b"Keyboard shortcuts", view)
         finish()
 
+    def test_clipboard_uses_literal_path_and_handles_failures(self):
+        init(self.root / "first")
+        selected = init(self.root / "春 $(touch wrong) 'quoted'\npath")
+        (self.root / "git").symlink_to(shutil.which("git"))
+        for name in ("wl-copy", "xclip"):
+            program = self.root / name
+            program.write_text('#!/bin/sh\n/bin/cat > "$HOME/${0##*/}.input"\n')
+            program.chmod(0o755)
+        for display, name in [("wayland-test", "wl-copy"), ("", "xclip")]:
+            _, _, expect, finish = self.dashboard(PATH=str(self.root),
+                                                   WAYLAND_DISPLAY=display, DISPLAY=":test")
+            expect(b"BLOODFLOW")
+            expect(b"Repository path copied", b"jy")
+            self.assertEqual((self.root / f"{name}.input").read_bytes(), os.fsencode(selected))
+            self.assertFalse((self.root / "wrong").exists())
+            finish()
+        (self.root / "xclip").write_text("#!/bin/sh\nexit 9\n")
+        _, _, expect, finish = self.dashboard(PATH=str(self.root),
+                                               WAYLAND_DISPLAY="", DISPLAY=":test")
+        expect(b"BLOODFLOW")
+        expect(b"Clipboard tool failed", b"y")
+        (self.root / "xclip").write_text("#!/bin/sh\nexec /bin/sleep 30\n")
+        expect(b"Clipboard tool failed", b"y")
+        (self.root / "xclip").unlink()
+        expect(b"No clipboard", b"y")
+        expect(b"No matching repositories", b"/yyy\r")
+        finish()
+
     def test_refresh_recovers_selected_checkout(self):
         first = init(self.root / "app-one")
         second = init(self.root / "app-two")

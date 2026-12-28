@@ -8,7 +8,8 @@ url='https://github.com/iop098321qwe/bloodflow'
 license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Unicode-3.0')
 depends=('glibc' 'git')
 makedepends=('clang>=16')
-optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository')
+optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository'
+            'wl-clipboard: copy paths on Wayland' 'xclip: copy paths on X11')
 options=('!debug' '!zipman')
 _bloodver=0.0.25
 source=("$url/releases/download/v$pkgver/bloodflow-$pkgver-source.tar.gz"
