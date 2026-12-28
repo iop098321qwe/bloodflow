@@ -283,6 +283,25 @@ class Scanner(unittest.TestCase):
         resize(5, 32, b"Resize")
         finish()
 
+    def test_refresh_recovers_selected_checkout(self):
+        first = init(self.root / "app-one")
+        second = init(self.root / "app-two")
+        for repo in (first, second):
+            (repo / "untracked").touch()
+        init(self.root / "other")
+        _, _, expect, finish = self.dashboard()
+        expect(b"3/3")
+        expect(b"> app-two", b"/app\rdjs")
+        (second / ".git/HEAD").rename(second / "saved-head")
+        expect(b"git status", b"r")
+        (second / "saved-head").rename(second / ".git/HEAD")
+        third = init(self.root / "app-before")
+        (third / "untracked").touch()
+        data = expect(b"> app-two", b"r")
+        self.assertIn(b"3/4   dirty   activity", data)
+        self.assertIn(b"/ app", data)
+        finish()
+
     def test_tmux_projects(self):
         """Use real clients, with a private socket, HOME and offline Lazygit."""
         first = init(self.root / "one/shared repo")
