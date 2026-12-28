@@ -10,6 +10,8 @@ Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
   --sort name|activity  Order by name (default) or most recent commit
   --jobs N              Inspect 1 to 32 repositories at once (default: 4)
   --json                Write a JSON array with Unix commit timestamps
+  --tui                 Browse, filter and open projects interactively
+  --refresh SECONDS     Dashboard scan interval, 1 to 3600 (default: 10)
   -h, --help            Show this help
 
 Tracking counts use local refs. No fetch is performed.
@@ -23,6 +25,9 @@ priv struct Options {
     priv activity: bool = false,
     priv jobs: u64 = 4,
     priv json: bool = false,
+    priv tui: bool = false,
+    priv refresh: u64 = 10,
+    priv query: str = "",
     priv help: bool = false,
 }
 
@@ -31,6 +36,7 @@ priv struct UsageError { priv message: str }
 priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
     let opt = Options {}
     let positional = false
+    let interval_set = false
     let i: u64 = 0
     while i < args.len() {
         let arg = args[i].clone()
@@ -45,7 +51,8 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
             "-h" | "--help" => { opt.help = true },
             "--dirty" => { opt.dirty_only = true },
             "--json" => { opt.json = true },
-            "--exclude" | "--sort" | "--stale" | "--jobs" => {
+            "--tui" => { opt.tui = true },
+            "--exclude" | "--sort" | "--stale" | "--jobs" | "--refresh" => {
                 if i == args.len() || args[i].is_empty() || args[i].starts_with("--") {
                     fail UsageError { message: "$arg needs a value" }
                 }
@@ -58,6 +65,12 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
                         fail UsageError { message: "--sort expects name or activity" }
                     }
                     opt.activity = value == "activity"
+                } else if arg == "--refresh" {
+                    interval_set = true
+                    opt.refresh = std.num.parse_u64(value) ?? 0
+                    if opt.refresh < 1 || opt.refresh > 3600 {
+                        fail UsageError { message: "--refresh expects 1 to 3600 seconds" }
+                    }
                 } else if arg == "--jobs" {
                     opt.jobs = std.num.parse_u64(value) ?? 0
                     if opt.jobs < 1 || opt.jobs > 32 {
@@ -73,6 +86,12 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
             _ => { fail UsageError { message: "unknown option: $arg" } },
         }
     }
+    if opt.json && opt.tui {
+        fail UsageError { message: "choose either --json or --tui" }
+    }
+    if interval_set && !opt.tui {
+        fail UsageError { message: "--refresh requires --tui" }
+    }
     move opt
 }
 
@@ -82,6 +101,12 @@ priv fn age(now: u64, stamp: u64) -> u64 {
 
 priv fn matches(repo: Repo, opt: Options, now: u64) -> bool {
     if opt.dirty_only && !dirty(repo) { return false }
+    if !opt.query.is_empty() {
+        let term = std.text.lower(opt.query)
+        if !std.text.lower(repo.name).contains(term) && !std.text.lower(repo.branch).contains(term) {
+            return false
+        }
+    }
     if opt.stale is .Some(days) {
         let .Some(stamp) = repo.last_commit else { return false }
         if age(now, stamp) / 86400 < days { return false }

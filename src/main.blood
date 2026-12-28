@@ -19,6 +19,15 @@ pub fn main() -> u8 {
         if opt.roots.is_empty() {
             opt.roots.push(std.sys.Env.var_non_empty("BLOODFLOW_ROOT") ?? ".")
         }
+        if opt.tui {
+            if !std.sys.Stdio.is_tty(0) || !std.sys.Stdio.is_tty(1) {
+                std.sys.Stdio.eprintln("bloodflow: --tui requires an interactive terminal")
+                return 2
+            }
+            provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+                return dashboard(move opt)
+            }
+        }
         let report = scan(opt)
         for message in report.errors {
             std.sys.Stdio.eprintln("bloodflow: ${visible(message)}")
