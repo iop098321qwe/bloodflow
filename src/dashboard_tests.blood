@@ -94,11 +94,13 @@ test "shortcut help is modal and question marks remain searchable" {
 
 test "tmux markers follow checkout paths through sorting" {
     let state = sample()
-    let _ = state.sessions.insert("/b")
-    assert frame(state, 44, 9).contains("T  beta")
+    let _ = state.sessions.tmux.insert("/b")
+    assert frame(state, 44, 9).contains("T   beta")
     let _ = key(mut state, 'j', 0)
     let _ = key(mut state, 's', 0)
-    assert frame(state, 80, 20).contains("T> beta")
+    assert frame(state, 80, 20).contains("T > beta")
+    let _ = state.sessions.lazygit.insert("/b")
+    assert frame(state, 44, 9).contains("TL> beta")
 }
 
 test "tmux names are safe targets and preserve distinct directory identities" {

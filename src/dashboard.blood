@@ -3,7 +3,7 @@ namespace bloodflow
 priv struct Dashboard {
     priv opt: Options,
     priv report: Report = Report {},
-    priv sessions: Set<str> = Set.new(),
+    priv sessions: SessionPaths = SessionPaths {},
     priv rows: Vec<Repo> = [],
     priv selected: u64 = 0,
     priv preferred_path: str = "",
@@ -140,7 +140,7 @@ priv fn shortcuts(mut out: str, width: u64, height: u64) {
         " d Dirty only   s Sort   r Refresh",
         " Enter  Lazygit    t  Project terminal",
         " y      Copy repository path",
-        " T      Live tmux session",
+        " T  tmux session   L  Lazygit running",
         " ? or Esc close       q or Ctrl+C quit",
     ]
     let top = (height - lines.len()) / 2 + 1
@@ -174,8 +174,10 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
     let compact = cols < 66
     let files: u64 = if compact { 3 } else { 5 }
     let commits: u64 = if compact { 3 } else { 4 }
-    let size = (width - 15) / 2 - files - commits
-    let title = "   ${cell("REPO", size)} ${cell("BRANCH", size)} "
+    let indicators = !state.sessions.tmux.is_empty()
+    let margin = if indicators { "    " } else { "   " }
+    let size = (width - margin.len() - 12) / 2 - files - commits
+    let title = "$margin${cell("REPO", size)} ${cell("BRANCH", size)} "
     title.push("${cell("CHG", files)} ${cell("NEW", files)} ")
     title.push("${cell("+", commits)} ${cell("-", commits)} AGE")
     line(mut out, "1", title, width)
@@ -188,7 +190,10 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
             continue
         }
         let repo = state.rows[i]
-        let active = if state.sessions.contains(repo.path) { "T" } else { " " }
+        let active = if !indicators { " " }
+            else if state.sessions.lazygit.contains(repo.path) { "TL" }
+            else if state.sessions.tmux.contains(repo.path) { "T " }
+            else { "  " }
         let cursor = if state.selected == i { "> " } else { "  " }
         let style = if state.selected == i { "1;7" } else if dirty(repo) { "33" } else { "0" }
         let row = "$active$cursor${cell(repo.name, size)} ${cell(repo.branch, size)} "
@@ -209,7 +214,7 @@ priv fn frame(state: Dashboard, cols: u64, height: u64) -> str {
         line(mut out, "31", " ${state.report.errors.len()} errors: ${state.report.errors[0]}", width)
     } else {
         let legend = " CHG tracked   NEW untracked   + ahead   - behind"
-        if !state.sessions.is_empty() { legend = " T tmux  $legend" }
+        if indicators { legend = " T tmux  L Lazygit  $legend" }
         line(mut out, "2", legend, width)
     }
     if state.editing {

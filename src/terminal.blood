@@ -98,16 +98,25 @@ priv const PANE_TARGET: str = "#{session_id}:#{window_id}.#{pane_id}"
 // paths at the source, before any path can be mistaken for another row.
 priv const SINGLE_LINE_SESSION: str = "#{==:#{m/r:[\r\n],#{session_path}},0}"
 
-priv fn session_paths() -> Set<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let paths: Set<str> = Set.new()
+priv struct SessionPaths {
+    priv tmux: Set<str> = Set.new(),
+    priv lazygit: Set<str> = Set.new(),
+}
+
+priv fn session_paths() -> SessionPaths needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let paths = SessionPaths {}
     let .Some(program) = std.sys.which("tmux", .AllowScripts) else { return move paths }
     let tools = Launcher { tmux: move program, timeout_ns: 500000000 }
+    let git = "#{==:#{pane_current_command},lazygit}"
+    let at_root = "#{==:#{pane_current_path},#{session_path}}"
     let rows = tools.run([
-        "list-panes", "-a", "-F", "#{session_path}",
+        "list-panes", "-a", "-F", "#{?#{&&:$git,$at_root},L,T}#{session_path}",
         "-f", "#{&&:#{==:#{pane_dead},0},$SINGLE_LINE_SESSION}",
     ]) ?? ""
-    for path in rows.lines() {
-        if path.starts_with("/") { let _ = paths.insert(path.clone()) }
+    for row in rows.lines() {
+        if !row.starts_with("T/") && !row.starts_with("L/") { continue }
+        let _ = paths.tmux.insert(row[1..].clone())
+        if row.starts_with("L/") { let _ = paths.lazygit.insert(row[1..].clone()) }
     }
     move paths
 }
