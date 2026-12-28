@@ -6,6 +6,7 @@ repo_name = "iop098321qwe/bloodflow"
 
 nav = [
   { "Get started" = "README.md" },
+  { "Arch packages" = "packaging.md" },
   { "Testing Blood" = "testing.md" },
   { "Contributor guidance" = "AGENTS.md" },
 ]
