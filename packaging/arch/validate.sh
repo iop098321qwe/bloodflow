@@ -19,6 +19,24 @@ export SIGNER
 gpg --armor --export "$SIGNER" > "$tmp/repo/bloodflow.asc"
 bash packaging/arch/sign.sh "$tmp/repo"
 gpg --verify "$tmp/repo/SHA256SUMS.sig" "$tmp/repo/SHA256SUMS"
-docker run --rm --network none -u root -e SIGNER \
+
+# Use the original public packages as upgrade fixtures. Keep them outside
+# both the candidate repository and the unsigned build artifact.
+export BASELINE=0.0.1-1
+previous=$tmp/previous
+mkdir "$previous"
+cp packaging/bloodflow.asc "$previous/"
+gpg --dearmor < "$previous/bloodflow.asc" > "$tmp/release.gpg"
+url=https://github.com/iop098321qwe/bloodflow/releases/download/v${BASELINE%-*}
+for pkg in bloodflow bloodflow-bin; do
+    file=$pkg-$BASELINE-x86_64.pkg.tar.zst
+    for asset in "$file" "$file.sig"; do
+        curl --proto '=https' -fsSL --retry 3 --max-time 90 \
+            -o "$previous/$asset" "$url/$asset"
+    done
+    gpgv --keyring "$tmp/release.gpg" "$previous/$file.sig" "$previous/$file"
+done
+docker run --rm --network none -u root -e SIGNER -e BASELINE \
+    -v "$previous:/previous:ro" \
     -v "$tmp/repo:/repo:ro" -v "$PWD/packaging/arch:/scripts:ro" \
     bloodflow-arch:validation bash /scripts/test.sh
