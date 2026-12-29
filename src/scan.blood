@@ -89,7 +89,7 @@ priv struct Repo {
 priv fn dirty(repo: Repo) -> bool { repo.changed > 0 || repo.untracked > 0 }
 
 // Non-NUL porcelain quotes newlines in paths. A rename is one record.
-priv fn parse_status(path: str, text: str) -> Repo {
+priv fn parse_status(path: str, text: str) -> Repo fails { ScanError } {
     let repo = Repo { name: std.path.file_name(path) ?? path.clone(), path: path.clone() }
     let oid = ""
     for line in text.lines() {
@@ -109,7 +109,10 @@ priv fn parse_status(path: str, text: str) -> Repo {
             repo.changed += 1
         }
     }
-    if repo.branch == "(detached)" && oid.len() >= 8 {
+    if repo.branch == "(detached)" {
+        if oid.len() < 8 || !std.enc.is_lower_hex(oid) {
+            fail ScanError { message: "git status returned an invalid detached HEAD in" }
+        }
         repo.branch = "@${oid[0..8]}"
     }
     move repo
@@ -185,7 +188,7 @@ priv fn inspect(path: str, tool: Git) -> Repo
         "status", "--porcelain=v2", "--branch", "--ahead-behind",
         "--untracked-files=all", "--ignore-submodules=dirty",
     ])?
-    let repo = parse_status(path, text)
+    let repo = parse_status(path, text)?
     if repo.branch.is_empty() { fail ScanError { message: "git status returned no branch in" } }
     if !text.starts_with("# branch.oid (initial)\n") {
         let stamp = tool.run(path, [

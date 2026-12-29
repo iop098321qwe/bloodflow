@@ -495,6 +495,28 @@ class Scanner(unittest.TestCase):
         self.assertIn("bad", result.stderr)
         self.assertIn("missing", result.stderr)
 
+    def test_bad_detached_identity_preserves_neighbors_and_recovers(self):
+        healthy = init(self.root / "healthy")
+        init(self.root / "other")
+        wrapper = self.root / "git"
+        wrapper.write_text(
+            '#!/bin/sh\n'
+            'if [ "${PWD##*/}" = other ]; then\n'
+            "    printf '# branch.oid 1234567春\\n# branch.head (detached)\\n'\n"
+            '    exit 0\n'
+            'fi\n'
+            f'exec "{shutil.which("git")}" "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        path = f"{self.root}:{ENV['PATH']}"
+        for jobs in ("1", "4"):
+            result = self.cli("--json", "--jobs", jobs, status=1, PATH=path)
+            self.assertEqual(json.loads(result.stdout), self.rows(healthy))
+            self.assertIn("invalid detached HEAD", result.stderr)
+            self.assertIn(str(self.root / "other"), result.stderr)
+        wrapper.unlink()
+        self.assertEqual(len(self.rows(PATH=path)), 2)
+
     def test_git_error_is_bounded_and_escaped(self):
         init(self.root / "repo")
         wrapper = self.root / "git"
