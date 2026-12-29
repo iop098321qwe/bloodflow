@@ -85,6 +85,26 @@ Starting with 0.0.2, `bloodflow --version` prints the executable version and
 `bloodflow --doctor` checks required and optional tools. For 0.0.1, use
 `pacman -Q` with the installed package name to see the version.
 
+### Troubleshooting installation
+
+- **Repository or target missing:** run
+  `pacman-conf --repo bloodflow SigLevel Server`. Look for required
+  package and database signatures and the URL
+  ending in `/arch/x86_64`. Check the section name and literal `$arch`, then
+  run the full update for your system and retry `pacman -Si bloodflow-bin`.
+- **Unknown signing key or invalid signature:** stop the installation.
+  Confirm the system clock and compare the primary fingerprint again.
+  For a renewed signing key, repeat the trust steps with the verified
+  public key. Keep signature checking enabled. If verification still
+  fails, report the package version and exact error to the maintainer.
+- **Omarchy blocks the transaction:** use `omarchy update` for system
+  upgrades. Once it finishes, `omarchy pkg add` can install a missing
+  package from the configured repository.
+- **Package conflict:** both variants own `/usr/bin/bloodflow`. Check
+  `pacman -Qo /usr/bin/bloodflow` and remove the existing variant before
+  switching. Use `command -v bloodflow` to check for a local copy earlier
+  on `PATH`.
+
 ## Install a single release
 
 After trusting the key, download the package and its detached signature

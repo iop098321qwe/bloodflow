@@ -119,6 +119,36 @@ the successful rows. `--doctor` writes its report to stdout.
 - `1`: incomplete scan, failed required diagnostic or output error.
 - `2`: invalid arguments or a non-interactive terminal for `--tui`.
 
+## Troubleshooting
+
+Start with `bloodflow --doctor` in the same shell you use for the scan.
+If the option is unknown, check `command -v bloodflow` and
+`bloodflow --help`. A local build and an older installed package can
+coexist. Use `./bloodflow` to run the build in the current directory.
+
+- **`FAIL git`**: run `git --version`. Install Git or correct `PATH` if
+  the command is missing or fails. Scanning requires a working Git.
+- **`FAIL default root`**: check `BLOODFLOW_ROOT` and directory
+  permissions. Pass an explicit directory or run `unset BLOODFLOW_ROOT`
+  to scan the current directory.
+- **Missing repositories**: clear search with Escape, check `d` and
+  `--stale`, and retry with the checkout itself as the root. Press `r`
+  after restoring a moved or temporarily unavailable checkout.
+- **Scan errors or timeouts**: run `bloodflow --jobs 1 --json ~/work`
+  with your own root to see every diagnostic on stderr. For a trusted
+  checkout, run `git --no-optional-locks -C ~/work/project status` to
+  investigate a failed `git status`. Check the mount and permissions.
+  A timeout applies to each Git command even with one worker.
+- **`--tui requires an interactive terminal`**: run the dashboard directly
+  in a terminal with input and output attached. Use `--json` in a pipe.
+  If the resize notice appears, enlarge the window or press `q`.
+- **Project actions fail**: check `tmux -V` for `t` and Enter, and
+  `lazygit --version` for Enter. With a running server, `tmux ls` shows
+  sessions. Detach from a project to return to a standalone dashboard.
+- **`No clipboard`**: check `WAYLAND_DISPLAY` and `wl-copy` on Wayland,
+  or `DISPLAY` and `xclip` on X11. Run `--doctor` inside the same tmux
+  session if copying fails only there.
+
 ## Scope and safety
 
 Use trusted local roots: Git can invoke filters configured for a repository.
