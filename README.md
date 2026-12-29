@@ -1,7 +1,9 @@
 # BloodFlow
 
 BloodFlow is a Git dashboard and tmux project launcher written in Blood.
-Scan local working trees in the dashboard, a table or JSON.
+Run `bloodflow` for a one-time table, `bloodflow --json` for scripts or
+`bloodflow --tui` for the interactive dashboard.
+
 Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
 configuration, including any automatic fetch settings.
@@ -14,6 +16,10 @@ or the BloodFlow pacman repository. AUR publication is disabled.
 
 ## Try it
 
+These examples describe the 0.0.2 build. For an installed package, use
+`bloodflow` in place of `./bloodflow`. Run `bloodflow --help` to check
+which options your build supports.
+
 From the repository root, build with [Blood](https://blood-lang.org)
 0.0.25, Clang 16+ and Git on Linux. The first build needs access to GitHub
 for the locked Blood packages.
@@ -21,32 +27,61 @@ for the locked Blood packages.
 ```sh
 blood pkg fetch
 blood build bloodflow.main -o ./bloodflow
+./bloodflow --version
+./bloodflow --doctor
 ./bloodflow --tui ~/Documents/github_repositories
 ```
 
 The executable needs Git on `PATH`. Run it from any directory. Pass one or
 more roots, set `BLOODFLOW_ROOT` for a single default, or omit both to scan
-the current directory.
+the current directory. Explicit roots take precedence over `BLOODFLOW_ROOT`.
+Use `--` before a path beginning with a dash.
+
+Run `--version` or `--doctor` on its own. `--version` works without Git.
+`--doctor` checks Git and the default directory without scanning checkouts.
+It lists optional tmux, Lazygit and clipboard tools and reports whether
+the terminal supports interactive input and output. Missing optional
+tools only affect the corresponding shortcuts.
 
 ## Dashboard
 
-- Move with the arrows or `j` and `k`. Jump to the ends with `g` and `G`.
+Use a terminal at least 44 columns wide and 9 rows high.
+
+- Press `?` to show keyboard shortcuts. Press `?` or Escape to close help.
+- Move with the arrows or `j` and `k`. Jump to the first or last row with
+  `g` and `G` or Home and End.
 - Press `/` to filter by repository or branch. Enter applies the filter;
   Escape clears it. `d` toggles dirty repositories and `s` changes sort.
 - Press `r` to scan now. The next scan starts 10 seconds after the previous
-  scan completes. Change this with `--refresh 5` for five seconds.
-- Press Enter on a selected repository to focus Lazygit in tmux.
-- Press `q` to quit. Use a terminal at least 44 columns by 9 rows.
+  scan completes. Set `--tui --refresh 5` for five seconds (range: 1–3600).
+- Press `y` to copy the selected checkout's absolute path. This uses
+  `wl-copy` on Wayland or `xclip` on X11.
+- Press `t` to open a project shell or Enter to open Lazygit in tmux.
+- Press `q` or Ctrl+C to quit. While typing a filter, shortcuts like `q`
+  are search text. Ctrl+C still quits.
+
+The top line shows matching and total checkouts. The next line counts
+**repositories** in the filtered list. A checkout with untracked files is
+dirty. A diverged branch counts as both ahead and behind. A missing upstream
+counts toward neither. Narrow windows abbreviate ahead and behind as `+`
+and `-`. The numbers in each row count files and commits.
+
+`T` marks a live tmux session rooted at that checkout. `TL` means the
+session also has a running Lazygit pane at the same path. Markers update
+with each scan. The dashboard keeps the selected path through sorting and
+refreshes, including when a failed checkout returns on the next scan.
 
 ### Opening a project
 
-Put `tmux` and `lazygit` on `PATH`. BloodFlow finds a session by its working
-directory. If one exists, Enter focuses a running Lazygit pane for that root
-or adds a Lazygit window. Other windows and processes stay intact.
+Put `tmux` on `PATH` for both project actions. BloodFlow finds sessions
+by their full working directory. A new session gets a `terminal` window.
+The session name comes from the folder name, with a numeric suffix for
+collisions.
 
-For a new project, BloodFlow creates a session with `terminal` and `lazygit`
-windows rooted at the checkout, with Lazygit focused. The session name comes
-from the folder name, with a numeric suffix if the name is taken.
+- `t` focuses a shell at the checkout root. If no suitable shell is
+  available, it opens a new terminal window and leaves busy panes running.
+- Enter also requires `lazygit` on `PATH`. It focuses the existing Lazygit
+  pane at the checkout root or adds a `lazygit` window there.
 
 From inside tmux, switch back to the dashboard session with the tmux
 session picker (default: prefix then `s`). From outside tmux, detach
@@ -72,8 +107,12 @@ branches. `--sort activity` puts the latest commits first.
 `--json` emits an array with `name`, `path`, `branch`, `changed`, `untracked`,
 `ahead`, `behind` and `last_commit` (Unix seconds). Unknown counts and missing
 commit times are `null`. Detached branches display as `@` plus a short hash.
-Diagnostics go to stderr. Exit codes: `0` success, `1` incomplete scan or I/O
-failure, `2` invalid arguments or no interactive terminal for `--tui`.
+Scan diagnostics go to stderr. If one checkout fails, stdout still contains
+the successful rows. `--doctor` writes its report to stdout.
+
+- `0`: success, including an empty result or optional tool warnings.
+- `1`: incomplete scan, failed required diagnostic or output error.
+- `2`: invalid arguments or a non-interactive terminal for `--tui`.
 
 ## Scope and safety
 
@@ -93,8 +132,10 @@ to finish before handling more keys.
 
 With Python 3.11+, npm, tmux and Lazygit, run `npm ci` to install the Git hook
 and `npm test` to run Blood checks, build, and exercise the CLI and
-dashboard in temporary repositories. Run `npm run benchmark` to compare
-one and four workers on 100 repositories.
+dashboard in temporary repositories. `npm run benchmark` compares one
+and four workers on 100 repositories. `npm run benchmark:scale` goes up
+to 1,000. `npm run benchmark:refresh` measures one dashboard over 100
+refreshes.
 
 The application is written in Blood. Python drives the external tests and
 benchmark; Node handles contributor tooling.
