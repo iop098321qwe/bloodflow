@@ -56,12 +56,13 @@ Check manifests and scripts before changing a workflow.
 - `AGENTS.md`: repository instructions.
 - `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
-- `PLAN.md`: proposed milestones and acceptance criteria through 1.0.0.
+- `PLAN.md`: released milestones, next steps and criteria through 1.0.0.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
 - `docs/README.md`: link to the project guide.
 - `docs/packaging.md`: Arch and Omarchy installation, release operations.
+- `docs/roadmap.md`: Zensical symlink to `../PLAN.md`.
 - `docs/testing.md`: trial method, observations and benchmark results.
 - `package-lock.json`: npm dependency lock.
 - `package.json`: contributor scripts and dependencies.
@@ -224,6 +225,17 @@ Check manifests and scripts before changing a workflow.
 
 - After any code, config, or doc change, verify that `AGENTS.md` still
   matches the repository.
+- Update `PLAN.md` when a milestone meets its acceptance criteria, its
+  scope changes or a release is published. Mark completed development
+  as awaiting release until the Git tag and published GitHub release
+  both confirm the version. Label prereleases explicitly.
+- On publication, move the milestone into release history. Update the
+  current release, next milestone and later proposals together. Carry
+  deferred work forward with its dependencies and acceptance criteria.
+  Keep version changes and the changelog under release tooling.
+- Edit the roadmap only in `PLAN.md`. Verify `docs/roadmap.md` links to
+  `../PLAN.md`, `zensical.toml` lists Roadmap and the Pages workflow
+  watches the root file.
 - Always commit `AGENTS.md` changes in a separate `chore` Conventional
   Commit containing only `AGENTS.md` changes. Never use `docs` for them.
 - Remove stale instructions instead of appending historical notes.
