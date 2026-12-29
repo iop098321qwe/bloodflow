@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.0.3](https://github.com/iop098321qwe/bloodflow/compare/v0.0.2...v0.0.3) (2026-12-29)
+
+### Features
+
+* **cli:** request one-shot table output with --cli ([a604609](https://github.com/iop098321qwe/bloodflow/commit/a604609843135cfb16e321301115ae813b7798b2))
+* **doctor:** explain Git failures and missing shortcut dependencies ([0ed0974](https://github.com/iop098321qwe/bloodflow/commit/0ed09744ee5462c04c17b91d9ab1adf411e1c80b))
+
+### Bug Fixes
+
+* **cli:** identify the two conflicting output flags in usage errors ([b066c93](https://github.com/iop098321qwe/bloodflow/commit/b066c939e1c511d3d21a85af253cb3ab58d54d0e))
+* **scan:** keep healthy results when detached HEAD data is malformed ([2af72d3](https://github.com/iop098321qwe/bloodflow/commit/2af72d3e7a7e1975061bc17678e1ff9d85fb24b7))
+* **scan:** stabilize diagnostics across overlapping scan roots ([faa338b](https://github.com/iop098321qwe/bloodflow/commit/faa338b7f32e27a9a3267ee6a735275d7266c862))
+
+### Documentation
+
+* **arch:** describe the installed compatibility checks ([d1c2a82](https://github.com/iop098321qwe/bloodflow/commit/d1c2a82e50ee39234f9dd8eef7c3e425e4269507))
+* **cli:** migrate table scripts before the dashboard default changes ([865c4c4](https://github.com/iop098321qwe/bloodflow/commit/865c4c494000111c76366d3ebd825df2feaef725))
+* **cli:** show how to select table, JSON and dashboard modes ([db6f088](https://github.com/iop098321qwe/bloodflow/commit/db6f088caf3bdffced0720fc554ed6475b581c42))
+* **install:** verify table mode on old and new installations ([c4a07fd](https://github.com/iop098321qwe/bloodflow/commit/c4a07fd9fe2b3feb6317d1261e0c1678a844f87c))
+
 ## [0.0.2](https://github.com/iop098321qwe/bloodflow/compare/v0.0.1...v0.0.2) (2026-12-29)
 
 ### Features
