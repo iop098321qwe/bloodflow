@@ -17,6 +17,14 @@ npm run benchmark:refresh
 and runs the external integration tests. Run `blood test` on its own while
 editing. It can skip code that the tests do not reach.
 
+After building, run `python3 tests/compatibility.py /path/to/previous` with
+a verified previous BloodFlow executable. Optionally pass the candidate
+executable as a second argument. The harness runs both binaries on the
+same disposable checkouts and compares stdout, stderr and exit codes.
+It compares the older default table to both the default and `--cli`, and
+checks `--json` separately. Help, diagnostics from `--doctor` and version
+strings intentionally vary across releases.
+
 `npm run benchmark` uses 100 repositories. `npm run benchmark:scale` builds
 once and runs the four sizes below. To measure other sizes with an existing
 binary, use `python3 tests/benchmark.py --runs 5 100 500`. The script checks
