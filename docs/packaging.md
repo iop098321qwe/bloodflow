@@ -1,10 +1,9 @@
-# Arch Linux packages
+# Arch Linux and Omarchy packages
 
-These instructions apply after the first signed `v0.0.1` release. Both
-x86_64 packages install `/usr/bin/bloodflow`. Choose one. The `bloodflow`
+Both x86_64 packages install `/usr/bin/bloodflow`. Choose one. The `bloodflow`
 recipe builds from source with the pinned Blood compiler; `bloodflow-bin`
 uses the prebuilt archive. Pacman installs a compiled package in either case.
-Install `tmux` and `lazygit` for the dashboard's Enter shortcut.
+Git is a dependency. The dashboard can scan without tmux or Lazygit.
 
 ## Trust the signing key
 
@@ -24,9 +23,11 @@ sudo pacman-key --add bloodflow.asc
 sudo pacman-key --lsign-key 70FF8B8678131B53CA91A36031009B52802830BF
 ```
 
-## Enable automatic updates
+## Enable the pacman repository
 
-Append this section to `/etc/pacman.conf`, leaving `$arch` literal:
+After verifying and signing the key, use `sudoedit /etc/pacman.conf` to
+append this section once. Keep `$arch` literal and require both package
+and database signatures.
 
 ```ini
 [bloodflow]
@@ -34,19 +35,67 @@ SigLevel = Required DatabaseRequired
 Server = https://iop098321qwe.github.io/bloodflow/arch/$arch
 ```
 
-Run `sudo pacman -Syu bloodflow` or `sudo pacman -Syu bloodflow-bin`.
-Normal `sudo pacman -Syu` upgrades include BloodFlow. To uninstall, use
-`sudo pacman -R bloodflow` (or `bloodflow-bin`) and remove the section.
+Continue with the commands for your system.
+
+### Omarchy
+
+Run the full Omarchy update so pacman learns about the new repository.
+Save your work and follow any restart instructions before continuing.
+Omarchy's pacman hook blocks direct system upgrades. `omarchy update`
+also handles snapshots, keyrings and migrations.
+
+```sh
+omarchy update
+```
+
+Confirm both packages resolve from `bloodflow`, then install one:
+
+```sh
+pacman -Si bloodflow/bloodflow bloodflow/bloodflow-bin
+omarchy pkg add bloodflow-bin
+pacman -Q bloodflow-bin
+bloodflow --help
+```
+
+For the source-built package, substitute `bloodflow` in the install and
+version checks. For project terminals, Lazygit and Wayland path copying:
+
+```sh
+omarchy pkg add tmux lazygit wl-clipboard
+bloodflow --tui ~/Documents/github_repositories
+```
+
+Pass your own project directory if it differs. Use `omarchy update` for
+future upgrades. To uninstall, run `omarchy pkg drop bloodflow-bin` or
+`omarchy pkg drop bloodflow`, then remove the `[bloodflow]` section if
+you no longer use the repository.
+
+### Standard Arch Linux
+
+Run `sudo pacman -Syu bloodflow-bin` or `sudo pacman -Syu bloodflow`.
+Normal `sudo pacman -Syu` upgrades include BloodFlow. Optional tools are
+`tmux`, `lazygit`, and either `wl-clipboard` on Wayland or `xclip` on X11.
+To uninstall, use `sudo pacman -R bloodflow-bin` or `sudo pacman -R bloodflow`,
+then remove the `[bloodflow]` section if it is no longer needed.
+
+### Check the installation
+
+Run `bloodflow --help` to see which options the installed release supports.
+Starting with 0.0.2, `bloodflow --version` prints the executable version and
+`bloodflow --doctor` checks required and optional tools. For 0.0.1, use
+`pacman -Q` with the installed package name to see the version.
 
 ## Install a single release
 
 After trusting the key, download the package and its detached signature
 from [GitHub Releases](https://github.com/iop098321qwe/bloodflow/releases).
-For example:
+The example below uses the first signed release. Set `version` to the
+published version you want. For automatic updates, use the repository above.
 
 ```sh
-url=https://github.com/iop098321qwe/bloodflow/releases/download/v0.0.1
-pkg=bloodflow-bin-0.0.1-1-x86_64.pkg.tar.zst
+version=0.0.1
+url=https://github.com/iop098321qwe/bloodflow/releases/download/v$version
+pkg=bloodflow-bin-$version-1-x86_64.pkg.tar.zst
 curl -fLO "$url/$pkg"
 curl -fLO "$url/$pkg.sig"
 sudo pacman-key --verify "$pkg.sig" "$pkg" && sudo pacman -U "./$pkg"
