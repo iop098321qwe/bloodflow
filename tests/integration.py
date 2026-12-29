@@ -341,6 +341,24 @@ class Scanner(unittest.TestCase):
         self.assertEqual(self.rows("--dirty"), rows[2:])
         self.assertIn("REPOSITORY", self.cli().stdout)
 
+    def test_discovery_is_stable_across_root_and_worker_order(self):
+        first = init(self.root / "a" / "same")
+        second = init(self.root / "b" / "same")
+        alias = self.root / "link"
+        alias.symlink_to(first)
+        for directory in ("bad-a", "bad-b"):
+            checkout = self.root / directory
+            checkout.mkdir()
+            (checkout / ".git").write_text("gitdir: gone\n")
+        roots = [first, alias, ".", "absent-a", "absent-b", "bad-b", "bad-a"]
+        serial = self.cli("--json", "--jobs", "1", *roots, status=1)
+        parallel = self.cli("--json", "--jobs", "4", *reversed(roots), status=1)
+        self.assertEqual(serial.stdout, parallel.stdout)
+        self.assertEqual([r["path"] for r in json.loads(serial.stdout)],
+                         [str(first), str(second)])
+        self.assertEqual(serial.stderr, parallel.stderr)
+        self.assertEqual(len(serial.stderr.splitlines()), 4)
+
     def test_submodule_and_aliased_roots(self):
         parent = init(self.root / "parent")
         source = init(self.root / "source")
