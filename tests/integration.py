@@ -333,14 +333,23 @@ class Scanner(unittest.TestCase):
         # A broken checkout must not affect an environment check.
         (self.root / ".git").write_text("broken")
         path = str(self.root)
-        self.assertIn("FAIL git", self.cli("--doctor", PATH=path, status=1).stdout)
+        self.assertIn("FAIL git: missing on PATH", self.cli("--doctor", PATH=path, status=1).stdout)
         program = self.root / "git"
         program.write_text("#!/bin/sh\nexit 1\n")
         program.chmod(0o755)
-        self.assertIn("FAIL git", self.cli("--doctor", PATH=path, status=1).stdout)
+        self.assertIn("git --version failed", self.cli("--doctor", PATH=path, status=1).stdout)
+        program.write_text("#!/bin/sh\necho wrong-tool\n")
+        self.assertIn("unexpected git --version", self.cli("--doctor", PATH=path, status=1).stdout)
+        program.write_text("#!/bin/sh\nexec /bin/sleep 30\n")
+        self.assertIn("timed out", self.cli("--doctor", PATH=path, status=1).stdout)
         program.unlink()
         program.symlink_to(shutil.which("git"))
-        result = self.cli("--doctor", PATH=path)
+        result = self.cli("--doctor", PATH=path, DISPLAY="", WAYLAND_DISPLAY="")
+        self.assertIn("no Wayland or X11 display", result.stdout)
+        self.assertIn("needed for t and Enter", result.stdout)
+        self.assertIn("needed for Enter", result.stdout)
+        self.assertIn("wl-copy on Wayland", self.cli(
+            "--doctor", PATH=path, WAYLAND_DISPLAY="test").stdout)
         self.assertEqual(result.stderr, "")
         for marker in ("OK   git version", "OK   default root", "WARN tmux",
                        "WARN lazygit", "INFO --tui"):
