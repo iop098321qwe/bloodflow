@@ -3,7 +3,7 @@ set -euo pipefail
 dest=$(realpath "$1")
 [[ ! -e $dest ]]
 shift
-export BASELINE=0.0.1-1
+export BASELINE=0.0.2-1
 tmp=$(mktemp -d)
 trap 'rm -rf "${tmp:?}"' EXIT
 src=$PWD
@@ -54,5 +54,6 @@ for pkg in bloodflow bloodflow-bin; do
 done
 docker run --rm --network none -u root -e SIGNER -e BASELINE \
     -v "$previous:/previous:ro" \
+    -v "$src/tests:/tests:ro" \
     -v "$tmp/repo:/repo:ro" -v "$PWD/packaging/arch:/scripts:ro" \
     bloodflow-arch:validation bash /scripts/test.sh
