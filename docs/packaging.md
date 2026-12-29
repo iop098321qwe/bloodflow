@@ -129,17 +129,27 @@ is listed as OK before extracting it.
 
 ## Maintainer checklist
 
-1. Match `VERSION` in `src/cli.blood`, `src/package.blood`, `package.json`
-   and `package-lock.json` to the release version. Test with Docker, Bash,
-   curl and GnuPG from the root:
-   `bash packaging/arch/validate.sh "$(mktemp -d)/out" v0.0.2`.
+1. Keep the last released version in the checkout until the release cut.
+   Preview with `npx commit-and-tag-version --dry-run`. Check that the
+   proposed version matches the release branch. The tool updates
+   `package.json`, both root versions in `package-lock.json`,
+   `src/package.blood` and the `VERSION` constant in `src/cli.blood`.
+   Use `node .versionrc.cjs` to check that all five values agree.
+
+   Test with Node.js 22.12+, npm, Docker, Bash, curl and GnuPG from the root:
+   `bash packaging/arch/validate.sh "$(mktemp -d)/out"`. When the checkout
+   still matches the upgrade baseline, this rehearses a patch bump in a
+   temporary copy without creating a release commit or tag.
    CI downloads both signed `v0.0.1` packages and verifies them against
    `packaging/bloodflow.asc`. A network-isolated Arch container upgrades
    each to the candidate, checks the version and scan results, removes it
    and tests a fresh installation. The candidate uses a disposable signing
    key for these checks. The build output remains unsigned.
-2. Merge to `main`, then publish a stable GitHub release tagged `vX.Y.Z`
-   at the reviewed commit. Leave release assets mutable until upload.
+2. Merge the reviewed release branch into `main`. Run the release tool
+   on `main` to generate the version changes, changelog, commit and tag.
+   Check the preview before confirming the cut. Tagged builds require
+   the committed versions to match the tag. Publish the stable GitHub
+   release at `vX.Y.Z`. Leave release assets mutable until upload.
    Drafts, prereleases and older versions cannot trigger publication.
 3. Review the build artifact and approve `release-signing`. The workflow
    uploads both archives, packages, databases, recipes, public key and
