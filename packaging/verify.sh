@@ -52,8 +52,22 @@ for pkg in bloodflow bloodflow-bin; do
             END { exit !(n && v && f && s) }'
     done
     tar -xOf bloodflow.files "$base/files" | grep -Fx 'usr/bin/bloodflow' >/dev/null
-    archive=bloodflow-$version-source.tar.gz
-    if [[ $pkg == bloodflow-bin ]]; then archive=bloodflow-$version-linux-x86_64.tar.gz; fi
+    if [[ $pkg == bloodflow ]]; then
+        archive=bloodflow-$version-source.tar.gz
+        required=(workspace.blood package.lock src/{main,package}.blood
+                  tests/{benchmark,integration}.py)
+    else
+        archive=bloodflow-$version-linux-x86_64.tar.gz
+        required=(bloodflow)
+    fi
+    tar -tzf "$archive" > "$tmp/members"
+    for member in README.md LICENSE "${required[@]}"; do
+        grep -Fxq "bloodflow-$version/$member" "$tmp/members"
+    done
+    if grep -E '(^|/)__pycache__(/|$)|\.py[co]$' "$tmp/members" >&2; then
+        echo "Unexpected Python cache in $archive" >&2
+        exit 1
+    fi
     checksum=$(sha256sum "$archive" | cut -d' ' -f1)
     grep -Fxq "pkgname=$pkg" "$pkg.PKGBUILD"
     grep -Fxq "pkgver=$version" "$pkg.PKGBUILD"
