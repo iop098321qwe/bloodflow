@@ -47,7 +47,8 @@ priv fn select_mode(current: OutputMode, requested: OutputMode) -> OutputMode
         fails { UsageError } {
     if current is .Auto || current == requested { return requested }
     if current is .Cli || requested is .Cli {
-        fail UsageError { message: "choose only one of --cli, --json or --tui" }
+        let other = if current is .Json || requested is .Json { "--json" } else { "--tui" }
+        fail UsageError { message: "choose either --cli or $other" }
     }
     fail UsageError { message: "choose either --json or --tui" }
 }
