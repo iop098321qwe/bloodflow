@@ -112,8 +112,8 @@ branches. `--sort activity` puts the latest commits first.
 `--json` emits an array with `name`, `path`, `branch`, `changed`, `untracked`,
 `ahead`, `behind` and `last_commit` (Unix seconds). Unknown counts and missing
 commit times are `null`. Detached branches display as `@` plus a short hash.
-Scan diagnostics go to stderr. If one checkout fails, stdout still contains
-the successful rows. `--doctor` writes its report to stdout.
+One-shot scan diagnostics go to stderr. If one checkout fails, stdout still
+contains the successful rows. `--doctor` writes its report to stdout.
 
 - `0`: success, including an empty result or optional tool warnings.
 - `1`: incomplete scan, failed required diagnostic or output error.
@@ -160,8 +160,28 @@ does not follow directory symlinks during traversal.
 Default exclusions are `.git`, `.cache`, `.venv`, `node_modules`, `target`,
 `vendor` and `__pycache__`. Repeat `--exclude NAME` to skip more directory
 names. Use `--jobs 1` through `--jobs 32` to control concurrency (default 4).
-Git calls time out after 10 seconds each. The dashboard waits for a scan
-to finish before handling more keys.
+
+## Known limitations
+
+- **Discovery starts at each root and searches downward.** Pass a checkout
+  or a directory containing checkouts. Starting in a subdirectory will
+  miss its parent repository. Explicit symlink roots resolve to their
+  targets, and overlapping roots produce one row per resolved checkout.
+- **Checkout paths must be valid UTF-8.** A non-UTF-8 root or directory
+  produces a scan error. Ordinary files with such names still count in
+  Git status. Terminal output replaces control characters with `?`. JSON
+  and `y` preserve the original path, but tmux actions require a path
+  without carriage returns or line feeds.
+- **Upstream counts reflect local refs.** Fetch separately when you need
+  fresh remote information. A dashboard refresh only reads local state.
+- **Scans can delay keyboard input.** The dashboard waits for each scan
+  to finish. The ten-second timeout applies separately to `git status`
+  and `git log`. The dashboard shows the first scan error and a count.
+  A normal quit returns `0` even after scan errors. Use a one-shot scan
+  for all diagnostics and an exit code suitable for automation.
+- **Session markers cover the current tmux server.** A missing or slow
+  server leaves the markers blank. `--doctor` checks for optional tools
+  on `PATH`; it does not attach a client or write to the clipboard.
 
 ## Verify
 
