@@ -6,6 +6,9 @@ cd /repo
 pacman-key --init
 pacman-key --add bloodflow.asc
 pacman-key --lsign-key "$SIGNER"
+pacman-key --add /previous/bloodflow.asc
+pacman-key --lsign-key 70FF8B8678131B53CA91A36031009B52802830BF
+sed -i 's/^LocalFileSigLevel.*/LocalFileSigLevel = Required/' /etc/pacman.conf
 cat >> /etc/pacman.conf <<'EOF'
 [bloodflow]
 SigLevel = Required DatabaseRequired
@@ -13,15 +16,31 @@ Server = file:///repo
 EOF
 sed -i '/^\[core\]/,/^\[bloodflow\]/{ /^\[bloodflow\]/!d; }' /etc/pacman.conf
 pacman -Sy
-for pkg in bloodflow bloodflow-bin; do
-    pacman -S --noconfirm "bloodflow/$pkg"
-    bloodflow --help
-    # Simulate the installed version preceding the first release.
-    dir=$(find /var/lib/pacman/local -name "$pkg-[0-9]*" -type d)
-    sed -i '/^%VERSION%$/{n;s/.*/0.0.0-1/;}' "$dir/desc"
-    mv "$dir" "/var/lib/pacman/local/$pkg-0.0.0-1"
-    pacman -Su --noconfirm
-    [[ $(pacman -Q "$pkg") == "$(pacman -Sl bloodflow | awk -v p="$pkg" '$2==p {print p,$3}')" ]]
+version=$(<VERSION)
+fixture=$(mktemp -d)
+git -C "$fixture" init -q -b main
+echo "local changes" > "$fixture/file"
+check_install() {
+    [[ $(pacman -Q "$pkg") == "$pkg ${version#v}-1" ]]
+    [[ $(bloodflow --version) == "bloodflow ${version#v}" ]]
+    bloodflow --doctor
+    [[ $(bloodflow --json "$fixture") == "$before" ]]
+    [[ $(<"$fixture/file") == "local changes" ]]
+}
+remove_package() {
     pacman -R --noconfirm "$pkg"
     [[ ! -e /usr/bin/bloodflow ]]
+}
+for pkg in bloodflow bloodflow-bin; do
+    [[ $(vercmp "${version#v}-1" "$BASELINE") -gt 0 ]]
+    pacman -U --noconfirm "/previous/$pkg-$BASELINE-x86_64.pkg.tar.zst"
+    [[ $(pacman -Q "$pkg") == "$pkg $BASELINE" ]]
+    before=$(bloodflow --json "$fixture")
+    [[ $before == *'"untracked":1'* ]]
+    pacman -Su --noconfirm
+    check_install
+    remove_package
+    pacman -S --noconfirm "bloodflow/$pkg"
+    check_install
+    remove_package
 done

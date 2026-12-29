@@ -7,7 +7,8 @@ arch=('x86_64')
 url='https://github.com/iop098321qwe/bloodflow'
 license=('GPL-3.0-or-later' 'MIT' 'Apache-2.0' 'Unicode-3.0')
 depends=('glibc' 'git')
-optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository')
+optdepends=('tmux: manage project sessions' 'lazygit: open the selected repository'
+            'wl-clipboard: copy paths on Wayland' 'xclip: copy paths on X11')
 provides=("bloodflow=$pkgver")
 conflicts=('bloodflow')
 options=('!strip' '!debug' '!zipman')

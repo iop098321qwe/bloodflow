@@ -5,17 +5,34 @@ priv struct Discovery {
     priv errors: Vec<str> = [],
 }
 
-priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sys.Fs } {
+priv fn io_reason(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "not found",
+        .Denied | .NotPermitted => "permission denied",
+        .NotDir => "not a directory",
+        .TimedOut => "timed out",
+        _ => "I/O error",
+    }
+}
+
+priv fn discover(roots: Vec<std.path.OsPath>, exclude: Vec<str>) -> Discovery needs { std.sys.Fs } {
     let result = Discovery {}
     let skip: Vec<str> = [
         ".git", ".cache", ".venv", "node_modules", "target", "vendor", "__pycache__",
     ]
     let pending: Vec<str> = []
     let seen: Set<str> = Set.new()
-    for root in roots {
+    for operand in roots {
+        // Lossy decoding can resolve to an entirely different checkout.
+        let root = operand.to_str() catch {
+            std.Malformed { .. } => {
+                result.errors.push("non-UTF-8 root: ${operand.display_safe()}")
+                continue
+            }
+        }
         let path = std.sys.Fs.resolve(root) catch {
-            std.sys.IoError { .. } => {
-                result.errors.push("cannot resolve $root")
+            std.sys.IoError { kind, .. } => {
+                result.errors.push("cannot resolve $root: ${io_reason(kind)}")
                 continue
             }
         }
@@ -24,13 +41,25 @@ priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sy
     while !pending.is_empty() {
         let path = pending.pop() ?? ""
         if !seen.insert(path.clone()) { continue }
-        let entries = std.sys.Fs.list(path) catch {
-            std.sys.IoError { .. } => {
-                result.errors.push("cannot list $path")
+        let listing = std.sys.Fs.list_lossless(path) catch {
+            std.sys.IoError { kind, .. } => {
+                result.errors.push("cannot list $path: ${io_reason(kind)}")
                 continue
             }
         }
-        for entry in entries {
+        for name in listing.invalid {
+            let child = std.path.OsPath.from_str(path).join(name)
+            let info = std.sys.Fs.stat_os(child) catch {
+                std.sys.IoError { kind, .. } => {
+                    result.errors.push("cannot inspect ${child.display_safe()}: ${io_reason(kind)}")
+                    continue
+                }
+            }
+            if info.kind is .Dir {
+                result.errors.push("skipping non-UTF-8 directory: ${child.display_safe()}")
+            }
+        }
+        for entry in listing.entries {
             if entry.name == ".git" && (entry.kind is .Dir | .File) {
                 result.paths.push(path.clone())
             } else if entry.kind is .Dir && !skip.contains(entry.name)
@@ -97,56 +126,91 @@ priv fn git_env() -> Vec<str> needs { std.sys.Env } {
     move env
 }
 
-priv fn git(path: str, env: Vec<str>, args: Vec<str>) -> Option<str>
-        needs { std.sys.Process } {
-    let cmd = std.sys.command("git")
+priv const GIT_TIMEOUT_SECONDS: u64 = 10
+
+priv struct Git {
+    priv program: str,
+    priv env: Vec<str>,
+}
+
+priv struct ScanError { priv message: str }
+
+priv fn expired(operation: str) -> ScanError {
+    ScanError { message: "git $operation timed out after ${GIT_TIMEOUT_SECONDS}s in" }
+}
+
+priv fn git_failure(operation: str, output: std.sys.Output) -> ScanError {
+    let status = match output.status {
+        .Code { code } => "exit $code",
+        .Signal { number } => "signal $number",
+        .Unknown => "unknown status",
+    }
+    // Keep one bounded line; both renderers escape control characters.
+    let end = output.stderr.find("\n") ?? output.stderr.len()
+    let limit = output.stderr.floor_char_boundary(std.num.min(end, 240))
+    let reason = output.stderr[0..limit].trim()
+    let detail = if reason.is_empty() { "" } else { ": $reason" }
+    ScanError { message: "git $operation ($status)$detail in" }
+}
+
+priv fn Git.run(tool: Git, path: str, args: Vec<str>) -> str
+        needs { std.sys.Process } fails { ScanError } {
+    let cmd = std.sys.command(tool.program)
     cmd.cwd = path.clone()
-    cmd.env = .Some(env.clone())
+    cmd.env = .Some(tool.env.clone())
     cmd.args = [
         "--no-optional-locks", "--no-pager", "--git-dir=.git", "--work-tree=.",
         "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
         "-c", "color.ui=false",
     ]
     for arg in args { cmd.args.push(arg.clone()) }
-    std.sys.timeout(mut cmd, 10000000000)
+    std.sys.timeout(mut cmd, GIT_TIMEOUT_SECONDS * 1000000000)
     let result = std.sys.Process.run_status(cmd) catch {
-        std.sys.IoError { .. } => { return .None }
+        std.sys.IoError { kind: .TimedOut, .. } => { fail expired(args[0]) },
+        std.sys.IoError { kind, .. } => {
+            fail ScanError { message: "cannot run git ${args[0]} (${io_reason(kind)}) in" }
+        }
     }
-    if !result.timed_out && result.status is .Code { code: 0 } {
-        return .Some(result.stdout.clone())
-    }
-    .None
+    if result.timed_out { fail expired(args[0]) }
+    if result.status is .Code { code: 0 } { return result.stdout.clone() }
+    fail git_failure(args[0], result)
 }
 
-priv fn inspect(path: str, env: Vec<str>) -> Option<Repo> needs { std.sys.Process } {
-    let .Some(text) = git(path, env, [
+priv fn inspect(path: str, tool: Git) -> Repo
+        needs { std.sys.Process } fails { ScanError } {
+    let text = tool.run(path, [
         "status", "--porcelain=v2", "--branch", "--ahead-behind",
         "--untracked-files=all", "--ignore-submodules=dirty",
-    ]) else { return .None }
+    ])?
     let repo = parse_status(path, text)
-    if repo.branch.is_empty() { return .None }
+    if repo.branch.is_empty() { fail ScanError { message: "git status returned no branch in" } }
     if !text.starts_with("# branch.oid (initial)\n") {
-        let .Some(stamp) = git(path, env, [
+        let stamp = tool.run(path, [
             "log", "-1", "--format=%ct", "--no-show-signature", "--no-notes",
-        ]) else { return .None }
+        ])?
         repo.last_commit = (try std.num.parse_u64(stamp.trim())).ok()
-        if repo.last_commit.is_none() { return .None }
+        if repo.last_commit.is_none() {
+            fail ScanError { message: "git log returned an invalid commit time in" }
+        }
     }
-    .Some(move repo)
+    move repo
 }
 
 priv fn scan(opt: Options) -> Report
         needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.tasks.Tasks } {
+    let .Some(program) = std.sys.which("git", .AllowScripts) else {
+        return Report { errors: ["Cannot find git on PATH. Install Git to scan repositories."] }
+    }
     let found = discover(opt.roots, opt.exclude)
     let result = Report { errors: found.errors.clone() }
-    let env = git_env()
+    let tool = Git { program: move program, env: git_env() }
     let data = std.tasks.for_n_bounded(found.paths.len(), opt.jobs) { i =>
-        inspect(found.paths[i], env)
+        try inspect(found.paths[i], tool)
     }
     for i in 0..data.len() {
-        match data.replace(i, .None) ?? .None {
-            .Some(repo) => result.repos.push(move repo),
-            .None => result.errors.push("Git could not inspect ${found.paths[i]}"),
+        match data[i] {
+            .Ok(repo) => result.repos.push(repo.clone()),
+            .Err(err) => result.errors.push("${err.message} ${found.paths[i]}"),
         }
     }
     move result

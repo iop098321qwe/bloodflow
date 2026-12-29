@@ -32,8 +32,10 @@ Check manifests and scripts before changing a workflow.
 - Use Python 3.11+ for pseudo-terminal tests. Node and npm manage
   Commitlint and Husky. No credentials are needed to scan local projects.
 - `BLOODFLOW_ROOT` optionally supplies a default scan directory.
-- Project launching and its integration test require tmux and Lazygit
-  on PATH. Inside tmux, switch clients instead of nesting sessions.
+- Use tmux for project terminals. Enter and the integration suite also
+  require Lazygit. Inside tmux, switch clients instead of nesting sessions.
+- Path copying uses wl-copy or xclip. Test with isolated stand-ins so
+  dashboard tests leave the user's clipboard intact.
 
 ## Repository Overview
 
@@ -47,16 +49,18 @@ Check manifests and scripts before changing a workflow.
 - `.github/workflows/ci.yml`: Arch package and application checks.
 - `.github/workflows/pages.yml`: documentation and pacman hosting.
 - `.github/workflows/release.yml`: stable release signing and uploads.
+- `.github/workflows/verify.yml`: read-only release and pacman checks.
 - `.gitignore`: dependency directories, caches and local executable.
 - `.husky/commit-msg`: invoke Commitlint on the proposed message.
-- `.versionrc.cjs`: release section mappings and hidden types.
+- `.versionrc.cjs`: npm and Blood version updates and changelog sections.
 - `AGENTS.md`: repository instructions.
+- `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
 - `docs/README.md`: link to the project guide.
-- `docs/packaging.md`: Arch installation and release operations.
+- `docs/packaging.md`: Arch and Omarchy installation, release operations.
 - `docs/testing.md`: trial method, observations and benchmark results.
 - `package-lock.json`: npm dependency lock.
 - `package.json`: contributor scripts and dependencies.
@@ -64,12 +68,13 @@ Check manifests and scripts before changing a workflow.
 - `packaging/arch/Dockerfile`: Arch test and build environment.
 - `packaging/arch/build.sh`: archives, recipes, packages and databases.
 - `packaging/arch/sign.sh`: sign packages, databases and checksums.
-- `packaging/arch/test.sh`: disposable pacman lifecycle checks.
+- `packaging/arch/test.sh`: offline pacman install, upgrade and removal.
 - `packaging/arch/validate.sh`: build and test with a temporary key.
 - `packaging/aur/bloodflow-bin/PKGBUILD.in`: binary recipe template.
 - `packaging/aur/bloodflow/PKGBUILD.in`: source recipe template.
 - `packaging/bloodflow.asc`: public release verification key.
-- `packaging/release.sh`: select stable releases and verify assets.
+- `packaging/release.sh`: select and download signed stable releases.
+- `packaging/verify.sh`: verify signatures, metadata and hosted packages.
 - `site/`: generated Zensical output, summarized here as one directory.
 - `src/cli.blood`: options, filtering, sorting and tabular output.
 - `src/cli_tests.blood`: CLI behavior and display checks.
@@ -82,6 +87,7 @@ Check manifests and scripts before changing a workflow.
 - `src/terminal.blood`: terminal lifecycle, refresh and tmux project launch.
 - `tests/benchmark.py`: Linux speed and memory measurements.
 - `tests/integration.py`: temporary Git fixtures and pseudo-terminal tests.
+- `todo.txt`: user-managed tasks, off limits to agents.
 - `workspace.blood`: compiler pin and package location.
 - `zensical.toml`: documentation site settings and navigation.
 
@@ -89,8 +95,10 @@ Check manifests and scripts before changing a workflow.
 
 - Parse options once. Discover working trees and run bounded read-only
   Git commands. Collect errors separately from successful results.
+- Preserve raw path bytes until UTF-8 validation. Never use replacement
+  characters to select a checkout.
 - Both interfaces use the same filtering and sorting. Restore terminal
-  settings before starting a child or returning to the shell.
+  settings before handing control to tmux or returning to the shell.
 
 ## Commands
 
@@ -100,7 +108,10 @@ Check manifests and scripts before changing a workflow.
 - `git log --oneline --decorate -5`: inspect recent commit history.
 - `blood build bloodflow.main -o ./bloodflow`: build from the workspace root.
 - `./bloodflow --json .`: inspect the current checkout.
+- `./bloodflow --version`: check the version embedded in the executable.
 - `npm run benchmark`: compare sequential and four-worker scans.
+- `npm run benchmark:scale`: check 100, 250, 500 and 1,000 repositories.
+- `npm run benchmark:refresh`: monitor 100 refreshes of 100 repositories.
 
 ## Testing
 
@@ -116,11 +127,18 @@ Check manifests and scripts before changing a workflow.
 
 ## CI and Release
 
-- Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker
-  and GnuPG. Keep signing secrets out of builds and pull requests.
+- Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker,
+  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
+  patch bump in a temporary copy and upgrades both signed packages.
+  Keep signing secrets out of builds and pull requests.
+- Leave version changes to `commit-and-tag-version` at the release cut.
+  Preview with `npx commit-and-tag-version --dry-run`. Check npm, the
+  Blood manifest and the CLI version with `node .versionrc.cjs`.
 - Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when `PUBLISH_PAGES=true`. See
   `docs/packaging.md` for AUR activation and release recovery.
+- Verify published packages runs after Pages and before optional AUR
+  publication. Rerun it independently for a read-only check.
 - Use Conventional Commits for every authored commit, including
   documentation: `type(scope): subject`. Omit the scope when it
   would merely repeat the subject.
@@ -175,7 +193,8 @@ Check manifests and scripts before changing a workflow.
 ## Dependencies and Services
 
 - Use the pinned Blood terminal package and local Git commands.
-- Keep scanning offline. Only launch external programs on a user action.
+- Keep scanning offline. Only the dashboard queries tmux for live panes,
+  once per refresh. Open windows and write the clipboard only on demand.
 
 ## Troubleshooting
 

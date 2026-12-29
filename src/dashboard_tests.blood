@@ -18,6 +18,7 @@ test "dashboard preserves focus across sorting and bounds navigation" {
     let _ = key(mut state, 's', 0)
     assert state.selected == 0 && state.rows[0].name == "beta"
     assert key(mut state, 'e', 0) is .Stay
+    assert key(mut state, 't', 0) is .Terminal
     assert key(mut state, terminal.KEY_ENTER, 0) is .Open
     let _ = key(mut state, 'd', 0)
     assert state.rows.len() == 1 && state.rows[0].name == "alpha"
@@ -31,23 +32,92 @@ test "search captures shortcuts, matches a branch and handles empty results" {
     assert state.rows.len() == 1 && state.rows[0].name == "beta"
     assert key(mut state, 'q', 0) is .Stay
     assert state.rows.is_empty()
+    assert key(mut state, 't', 0) is .Stay
     assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
     assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
     let _ = key(mut state, terminal.KEY_ESCAPE, 0)
     assert state.rows.len() == 2
 }
 
+test "refresh remembers a missing checkout until the user navigates" {
+    let state = sample()
+    let _ = key(mut state, 'j', 0)
+    let original = state.report.clone()
+    state.report = Report {}
+    rebuild(mut state)
+    assert state.rows.is_empty() && state.selected == 0
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
+    state.report = move original
+    rebuild(mut state)
+    assert state.rows[state.selected].path == "/b"
+    let _ = key(mut state, 'd', 0)
+    let _ = key(mut state, 'g', 0)
+    let _ = key(mut state, 'd', 0)
+    assert state.rows[state.selected].path == "/a"
+}
+
 test "rendering handles tiny terminals and wide characters" {
     let state = sample()
     assert frame(state, 80, 24).contains("alpha")
-    assert frame(state, 80, 24).contains("Enter Lazygit in tmux")
+    assert frame(state, 44, 9).contains("Enter Lazygit  t terminal")
     for cols in [44u64, 80u64, 100u64] {
         assert frame(state, cols, 16).contains("AGE")
         assert frame(state, cols, 16).contains("never")
     }
     assert frame(state, 32, 8).contains("Resize")
+    assert frame(state, 44, 9).contains("BRANCH")
+    state.report.repos[0].name = "abcdefghijk"
+    state.report.repos[0].branch = "feature/dashboard"
+    rebuild(mut state)
+    assert frame(state, 44, 9).contains("abcdefg… feature…")
     assert clip("a春b", 3) == "a…"
     assert clip("a春b", 4) == "a春b"
+    assert clip("é春ab", 2) == "é…"
+    assert cell("春", 3) == "春 "
+    assert visible("春👩‍💻") == "春👩‍💻"
+}
+
+test "shortcut help is modal and question marks remain searchable" {
+    let state = sample()
+    let _ = key(mut state, 'j', 0)
+    for code in "?dsk/ty".chars() { assert key(mut state, code, 0) is .Stay }
+    assert key(mut state, terminal.KEY_ENTER, 0) is .Stay
+    assert state.showing_help && !state.editing && state.selected == 1
+    assert !state.opt.dirty_only && !state.opt.activity
+    let view = frame(state, 44, 9)
+    assert view.contains("Keyboard shortcuts") && view.contains("Ctrl+C quit")
+    let _ = key(mut state, terminal.KEY_ESCAPE, 0)
+    assert !state.showing_help
+    for code in "/?".chars() { let _ = key(mut state, code, 0) }
+    assert state.opt.query == "?" && !state.showing_help
+}
+
+test "tmux markers follow checkout paths through sorting" {
+    let state = sample()
+    let _ = state.sessions.tmux.insert("/b")
+    assert frame(state, 44, 9).contains("T   beta")
+    let _ = key(mut state, 'j', 0)
+    let _ = key(mut state, 's', 0)
+    assert frame(state, 80, 20).contains("T > beta")
+    let _ = state.sessions.lazygit.insert("/b")
+    assert frame(state, 44, 9).contains("TL> beta")
+}
+
+test "statistics count filtered repositories and fit short terminals" {
+    let state = sample()
+    state.report.repos[0].ahead = .Some(20)
+    state.report.repos[0].behind = .Some(7)
+    state.report.repos[0].untracked = 5
+    rebuild(mut state)
+    for height in 9..=13 {
+        let view = frame(state, 44, height)
+        assert view.contains("Shown: 1 clean  1 dirty  1 ahead  1 behind")
+        assert view.split("\r\n").len() == height
+    }
+    let _ = key(mut state, 'd', 0)
+    assert state.stats.clean == 0 && state.stats.dirty == 1
+    let many = Statistics { clean: 999, dirty: 1, ahead: 100, behind: 200 }
+    assert summary(many, 43) == " 999 clean  1 dirty  +100  -200"
 }
 
 test "tmux names are safe targets and preserve distinct directory identities" {

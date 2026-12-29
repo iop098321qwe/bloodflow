@@ -1,10 +1,10 @@
 """Measure sequential and concurrent scans of identical local Git repositories."""
 
+import argparse
 import json
 from pathlib import Path
 import statistics
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -20,6 +20,9 @@ def measure(root, jobs):
             peak = 0
             status = Path(f"/proc/{proc.pid}/status")
             while proc.poll() is None:
+                if time.perf_counter() - start > 180:
+                    proc.kill()
+                    raise SystemExit(f"jobs={jobs} scan exceeded 180 seconds")
                 try:
                     for line in status.read_text().splitlines():
                         if line.startswith("VmHWM:"):
@@ -38,23 +41,43 @@ def measure(root, jobs):
         return json.load(out), elapsed, peak
 
 
-def benchmark(count):
+def benchmark(count, runs):
     with tempfile.TemporaryDirectory() as tmp:
-        for i in range(count):
-            init(Path(tmp) / f"repo-{i:04}")
+        paths = sorted(str(init(Path(tmp) / f"repo-{i:04}").resolve()) for i in range(count))
+        times = {1: [], 4: []}
+        peaks = {1: [], 4: []}
         reference = None
-        for jobs in (1, 4):
-            times, peaks = [], []
-            for _ in range(3):
+        # Alternate which configuration runs first on the same checkouts.
+        for attempt in range(runs):
+            for jobs in ((1, 4) if attempt % 2 == 0 else (4, 1)):
                 rows, elapsed, peak = measure(tmp, jobs)
-                if len(rows) != count or (reference is not None and rows != reference):
-                    raise SystemExit("missing or inconsistent repositories")
+                if [repo["path"] for repo in rows] != paths:
+                    raise SystemExit(f"jobs={jobs}: missing, duplicate or unordered paths")
+                if reference is not None and rows != reference:
+                    raise SystemExit(f"jobs={jobs}: inconsistent JSON rows")
                 reference = rows
-                times.append(elapsed)
-                peaks.append(peak)
-            print(f"{count} repos, jobs={jobs}: median {statistics.median(times):.3f}s,"
-                  f" sampled peak scanner RSS {max(peaks)} KiB")
+                times[jobs].append(elapsed)
+                peaks[jobs].append(peak)
+        medians = {jobs: statistics.median(samples) for jobs, samples in times.items()}
+        for jobs, median in medians.items():
+            print(f"repos={count}, jobs={jobs}, runs={runs}: median {median:.3f}s,"
+                  f" sampled peak scanner RSS {max(peaks[jobs])} KiB")
+        print(f"Four-worker speedup: {medians[1] / medians[4]:.2f}x", flush=True)
+
+
+def positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return value
 
 
 if __name__ == "__main__":
-    benchmark(int(sys.argv[1]) if len(sys.argv) > 1 else 100)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("counts", nargs="*", type=positive, default=[100],
+                        help="numbers of repositories to create (default: 100)")
+    parser.add_argument("--runs", type=positive, default=3,
+                        help="scans per worker count (default: 3)")
+    args = parser.parse_args()
+    for count in args.counts:
+        benchmark(count, args.runs)

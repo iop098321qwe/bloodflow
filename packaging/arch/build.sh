@@ -4,11 +4,20 @@ set -euo pipefail
 version=$(sed -n 's/^    version: "\(.*\)"/\1/p' /src/src/package.blood)
 [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 [[ ${1:-v$version} == "v$version" ]]
-python -c 'import json,sys; assert json.load(open("/src/package.json"))["version"] == sys.argv[1]' "$version"
+python - "$version" <<'PY'
+import json, sys
+package = json.load(open("/src/package.json"))
+lock = json.load(open("/src/package-lock.json"))
+if not package["version"] == lock["version"] == lock["packages"][""]["version"] == sys.argv[1]:
+    sys.exit("Blood and npm release versions differ")
+PY
 base=bloodflow-$version
 out=$PWD/out
-mkdir -p "$out" compiler "$base"/{licenses,vendor}
-cp -r /src/{README.md,LICENSE,workspace.blood,package.lock,src,tests} "$base/"
+mkdir -p "$out" compiler "$base"/{licenses,vendor,src,tests}
+# Local benchmarks leave Python bytecode in the checkout.
+cp -P /src/{README.md,LICENSE,workspace.blood,package.lock} "$base/"
+cp -P /src/src/*.blood "$base/src/"
+cp -P /src/tests/{benchmark,integration}.py "$base/tests/"
 tool=blood-0.0.25-linux-x86_64.tar.gz
 curl -fLsS --retry 3 -o "$tool" \
     "https://github.com/anomalyco/blood/releases/download/v0.0.25/$tool"
@@ -21,9 +30,9 @@ export PATH="$PWD/compiler:$PATH" BLOOD_CPU=generic
     cd "$base"
     blood pkg fetch
     cp "$HOME"/.cache/blood/v1/pkgs/.{git,tag,ws}-* vendor/
-    for hash in $(sed -n 's/.*hash: "blake3:\([a-f0-9]*\)"/\1/p' package.lock); do
-        cp -r "$HOME/.cache/blood/v1/pkgs/$hash" vendor/
-    done
+    while IFS= read -r hash; do
+        cp -R "$HOME/.cache/blood/v1/pkgs/$hash" vendor/
+    done < <(sed -n 's/.*hash: "blake3:\([a-f0-9]*\)"/\1/p' package.lock)
     blood check
     blood lint
 )

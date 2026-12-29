@@ -1,5 +1,8 @@
 namespace bloodflow
 
+// Checked against the package manifest in the integration suite.
+priv const VERSION: str = "0.0.1"
+
 priv const HELP: str = """
 Usage: bloodflow [options] [--] [ROOT ...]
 
@@ -12,13 +15,15 @@ Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
   --json                Write a JSON array with Unix commit timestamps
   --tui                 Browse, filter and open projects interactively
   --refresh SECONDS     Dashboard scan interval, 1 to 3600 (default: 10)
+  --version             Print the installed version and exit
+  --doctor              Check Git, the default root and optional tools
   -h, --help            Show this help
 
 Tracking counts use local refs. No fetch is performed.
 """
 
 priv struct Options {
-    priv roots: Vec<str> = [],
+    priv roots: Vec<std.path.OsPath> = [],
     priv exclude: Vec<str> = [],
     priv dirty_only: bool = false,
     priv stale: Option<u64> = .None,
@@ -29,34 +34,48 @@ priv struct Options {
     priv refresh: u64 = 10,
     priv query: str = "",
     priv help: bool = false,
+    priv version: bool = false,
+    priv doctor: bool = false,
 }
 
 priv struct UsageError { priv message: str }
 
-priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
+priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } {
     let opt = Options {}
     let positional = false
     let interval_set = false
     let i: u64 = 0
     while i < args.len() {
-        let arg = args[i].clone()
-        i += 1
-        if positional || !arg.starts_with("-") {
-            if arg.is_empty() { fail UsageError { message: "empty root" } }
-            opt.roots.push(move arg)
+        if args[i].is_empty() { fail UsageError { message: "empty root" } }
+        if positional || args[i].byte(0) != '-' {
+            opt.roots.push(std.path.OsPath.from_bytes(args[i]))
+            i += 1
             continue
         }
+        let arg = args[i].to_str() ?? ""
+        if arg.is_empty() { fail UsageError { message: "options must use UTF-8" } }
+        i += 1
         match arg {
             "--" => { positional = true },
             "-h" | "--help" => { opt.help = true },
+            "--version" | "--doctor" => {
+                if args.len() != 1 { fail UsageError { message: "use $arg by itself" } }
+                opt.version = arg == "--version"
+                opt.doctor = arg == "--doctor"
+            },
             "--dirty" => { opt.dirty_only = true },
             "--json" => { opt.json = true },
             "--tui" => { opt.tui = true },
             "--exclude" | "--sort" | "--stale" | "--jobs" | "--refresh" => {
-                if i == args.len() || args[i].is_empty() || args[i].starts_with("--") {
+                if i == args.len() { fail UsageError { message: "$arg needs a value" } }
+                let value = args[i].to_str() catch {
+                    std.Malformed { .. } => {
+                        fail UsageError { message: "$arg needs a UTF-8 value" }
+                    }
+                }
+                if value.is_empty() || value.starts_with("--") {
                     fail UsageError { message: "$arg needs a value" }
                 }
-                let value = args[i].clone()
                 i += 1
                 if arg == "--exclude" {
                     opt.exclude.push(move value)
@@ -139,7 +158,11 @@ priv fn select_rows(repos: Vec<Repo>, opt: Options, now: u64) -> Vec<Repo> {
 priv fn visible(text: str) -> str {
     let out = ""
     for c in text.chars() {
-        if c < 32 || (c >= 127 && c <= 159) {
+        // Keep paths on one row and prevent direction overrides from
+        // reordering adjacent columns. Leave combining marks and joiners intact.
+        if c < 32 || (c >= 127 && c <= 159) || c == 0x061c
+                || c == 0x200e || c == 0x200f || (c >= 0x2028 && c <= 0x202e)
+                || (c >= 0x2066 && c <= 0x2069) {
             out.push("?")
         } else {
             std.text.push_char(mut out, c)
