@@ -19,7 +19,7 @@ test "find nested checkouts and linked worktrees once, skipping build trees" {
 
 test "porcelain records count paths once, including renames and conflicts" {
     let text = "# branch.head dev\n# branch.ab +3 -2\n1 MM x\n2 R. x\nu UU x\n? a\n? b\n"
-    let repo = parse_status("/work/project", text)
+    let repo = parse_status("/work/project", text)?
     assert repo.name == "project"
     assert repo.branch == "dev"
     assert repo.changed == 3 && repo.untracked == 2
@@ -28,8 +28,15 @@ test "porcelain records count paths once, including renames and conflicts" {
 }
 
 test "detached HEAD has a short identity and unknown tracking counts" {
-    let repo = parse_status("/project", "# branch.oid abcdef1234\n# branch.head (detached)\n")
+    let repo = parse_status("/project", "# branch.oid abcdef1234\n# branch.head (detached)\n")?
     assert repo.branch == "@abcdef12"
     assert repo.ahead.is_none() && repo.behind.is_none()
     assert !dirty(repo)
+}
+
+test "malformed detached identities fail before shortening the hash" {
+    for oid in ["", "abcd", "1234567春", "not-a-hash"] {
+        let text = "# branch.oid $oid\n# branch.head (detached)\n"
+        assert (try parse_status("/repo", text)).is_err()
+    }
 }
