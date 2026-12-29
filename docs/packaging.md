@@ -85,6 +85,10 @@ Starting with 0.0.2, `bloodflow --version` prints the executable version and
 `bloodflow --doctor` checks required and optional tools. For 0.0.1, use
 `pacman -Q` with the installed package name to see the version.
 
+If help lists `--cli`, run `bloodflow --cli --dirty .` to check one-shot
+table output. Older releases use `bloodflow --dirty .`. Check for multiple
+copies on `PATH` if the installed command and `./bloodflow` differ.
+
 ### Troubleshooting installation
 
 - **Repository or target missing:** run
