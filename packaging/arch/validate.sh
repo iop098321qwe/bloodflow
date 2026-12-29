@@ -3,11 +3,27 @@ set -euo pipefail
 dest=$(realpath "$1")
 [[ ! -e $dest ]]
 shift
+export BASELINE=0.0.1-1
+tmp=$(mktemp -d)
+trap 'rm -rf "${tmp:?}"' EXIT
+src=$PWD
+# Before the release cut, exercise a real upgrade in an isolated copy.
+# Tagged builds must always match the committed checkout exactly.
+if [[ -z ${1:-} ]] && grep -Fxq "    version: \"${BASELINE%-*}\"" src/package.blood; then
+    src=$tmp/preview
+    mkdir "$src"
+    cp -R .versionrc.cjs package.json package-lock.json README.md LICENSE \
+        workspace.blood package.lock src tests packaging "$src/"
+    (
+        cd "$src"
+        npx --yes commit-and-tag-version@13.6.3 --release-as patch \
+            --skip.changelog --skip.commit --skip.tag
+    )
+fi
 docker build -q -t bloodflow-arch:validation packaging/arch
-id=$(docker create -v "$PWD:/src:ro" bloodflow-arch:validation \
+id=$(docker create -v "$src:/src:ro" bloodflow-arch:validation \
     bash /src/packaging/arch/build.sh "$@")
 trap 'docker rm -f "$id" >/dev/null; rm -rf "${tmp:?}"' EXIT
-tmp=$(mktemp -d)
 docker start -a "$id"
 docker cp "$id:/build/out" "$dest"
 cp -R "$dest" "$tmp/repo"
@@ -23,7 +39,6 @@ bash packaging/verify.sh "$(<"$dest/VERSION")" "$tmp/repo" "$tmp/test.asc"
 
 # Use the original public packages as upgrade fixtures. Keep them outside
 # both the candidate repository and the unsigned build artifact.
-export BASELINE=0.0.1-1
 previous=$tmp/previous
 mkdir "$previous"
 cp packaging/bloodflow.asc "$previous/"
