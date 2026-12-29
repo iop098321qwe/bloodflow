@@ -5,7 +5,7 @@ repo_url = "https://github.com/iop098321qwe/bloodflow"
 repo_name = "iop098321qwe/bloodflow"
 
 nav = [
-  { "Get started" = "README.md" },
+  { "Get Started" = "index.md" },
   { "Roadmap" = "roadmap.md" },
   { "Arch and Omarchy packages" = "packaging.md" },
   { "Testing Blood" = "testing.md" },
