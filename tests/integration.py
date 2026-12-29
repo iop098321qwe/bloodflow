@@ -212,6 +212,37 @@ class Scanner(unittest.TestCase):
         self.assertEqual(self.cli("--dirty").stdout, "No matching repositories.\n")
         self.assertEqual(self.cli("--dirty", "--json").stdout, "[]\n")
 
+    def test_modes_fail_before_git_or_terminal_setup(self):
+        init(self.root / "demo")
+        wrapper = self.root / "git"
+        wrapper.write_text('#!/bin/sh\n: > "$MARKER"\nexit 42\n')
+        wrapper.chmod(0o755)
+        marker = self.root / "unexpected-scan"
+        pairs = [
+            ("--cli", "--json"), ("--cli", "--tui"), ("--json", "--tui"),
+        ]
+        for left, right in pairs:
+            for first, last in [(left, right), (right, left)]:
+                with self.subTest(first=first, last=last):
+                    result = self.cli(first, "demo", "--dirty", last, status=2,
+                                      PATH=str(self.root), MARKER=str(marker))
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr,
+                                     f"bloodflow: choose either {left} or {right}. Try --help.\n")
+                    self.assertFalse(marker.exists())
+
+    def test_refresh_needs_dashboard_and_mode_like_roots_are_literal(self):
+        for mode in ("--cli", "--json"):
+            for args in ([mode, "--refresh", "10"], ["--refresh", "10", mode]):
+                result = self.cli(*args, status=2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("--refresh requires --tui", result.stderr)
+        init(self.root / "--cli")
+        self.assertEqual(self.rows("--", "--cli")[0]["name"], "--cli")
+        for command in ("--doctor", "--version"):
+            for args in ([command, "--cli"], ["--cli", command]):
+                self.assertIn("by itself", self.cli(*args, status=2).stderr)
+
     def test_usage_errors_only_write_stderr(self):
         cases = [
             (["--sort", "recent"], "--sort expects name or activity"),
@@ -240,7 +271,7 @@ class Scanner(unittest.TestCase):
         os.close(reader)
         self.addCleanup(os.close, writer)
         with open("/dev/full", "wb") as full:
-            for args in ([], ["--json"], ["--help"], ["--version"], ["--doctor"]):
+            for args in ([], ["--cli"], ["--json"], ["--help"], ["--version"], ["--doctor"]):
                 for out in (writer, full):
                     with self.subTest(arguments=args, stdout=out):
                         result = subprocess.run([BIN, *args], cwd=self.root, env=ENV,
