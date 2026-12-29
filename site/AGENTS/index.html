@@ -909,6 +909,7 @@ Check manifests and scripts before changing a workflow.</p>
 <li><code>AGENTS.md</code>: repository instructions.</li>
 <li><code>CHANGELOG.md</code>: generated release notes, owned by release tooling.</li>
 <li><code>LICENSE</code>: GNU GPL version 3 text.</li>
+<li><code>PLAN.md</code>: proposed milestones and acceptance criteria through 1.0.0.</li>
 <li><code>README.md</code>: setup, keyboard controls and CLI reference.</li>
 <li><code>commitlint.config.cjs</code>: Conventional Commits preset.</li>
 <li><code>docs/AGENTS.md</code>: link to this file.</li>
@@ -939,7 +940,9 @@ Check manifests and scripts before changing a workflow.</p>
 <li><code>src/scan_tests.blood</code>: discovery and status parser checks.</li>
 <li><code>src/terminal.blood</code>: terminal lifecycle, refresh and tmux project launch.</li>
 <li><code>tests/benchmark.py</code>: Linux speed and memory measurements.</li>
+<li><code>tests/compatibility.py</code>: compare one-shot output with a trusted release.</li>
 <li><code>tests/integration.py</code>: temporary Git fixtures and pseudo-terminal tests.</li>
+<li><code>tests/versioning.cjs</code>: verify patch rehearsals and reject version drift.</li>
 <li><code>todo.txt</code>: user-managed tasks, off limits to agents.</li>
 <li><code>workspace.blood</code>: compiler pin and package location.</li>
 <li><code>zensical.toml</code>: documentation site settings and navigation.</li>
@@ -981,12 +984,17 @@ Check manifests and scripts before changing a workflow.</p>
 <h2 id="ci-and-release">CI and Release<a class="headerlink" href="#ci-and-release" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Run <code>bash packaging/arch/validate.sh "$(mktemp -d)/out"</code> with Docker,
-  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
-  patch bump in a temporary copy and upgrades both signed packages.
+  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.2 baseline it tests a
+  patch bump in a temporary copy and compares both installed candidates
+  against the previous signed packages in an offline container.
   Keep signing secrets out of builds and pull requests.</li>
-<li>Leave version changes to <code>commit-and-tag-version</code> at the release cut.
-  Preview with <code>npx commit-and-tag-version --dry-run</code>. Check npm, the
-  Blood manifest and the CLI version with <code>node .versionrc.cjs</code>.</li>
+<li>Never manually change release versions in <code>package.json</code>, either root
+  version in <code>package-lock.json</code>, <code>src/package.blood</code> or <code>src/cli.blood</code>.
+  Keep the last published version on development and release branches.
+  Only <code>commit-and-tag-version</code> updates these values at the maintainer's
+  release cut. Rehearse bumps only with that tool in disposable copies.
+  Preview with <code>npx commit-and-tag-version --dry-run</code> and check all five
+  values with <code>node .versionrc.cjs</code>.</li>
 <li>Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when <code>PUBLISH_PAGES=true</code>. See
   <code>docs/packaging.md</code> for AUR activation and release recovery.</li>

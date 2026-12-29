@@ -585,6 +585,21 @@ tmux, Lazygit and Python 3.11 or newer:</p>
 <p><code>npm test</code> runs Blood tests, checks all code, lints, builds the executable
 and runs the external integration tests. Run <code>blood test</code> on its own while
 editing. It can skip code that the tests do not reach.</p>
+<p>After building, run <code>python3 tests/compatibility.py /path/to/previous</code> with
+a verified previous BloodFlow executable. Optionally pass the candidate
+executable as a second argument. The harness runs both binaries on the
+same disposable checkouts and compares stdout, stderr and exit codes.
+It compares the older default table to both the default and <code>--cli</code>, and
+checks <code>--json</code> separately. Help, diagnostics from <code>--doctor</code> and version
+strings intentionally vary across releases.</p>
+<p>The Arch build extracts the portable archive and runs the integration
+suite against that executable. Repeat it using the corresponding source
+tree (including the matching Blood manifest) and a trusted executable:</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python3<span class="w"> </span>tests/integration.py<span class="w"> </span>--binary<span class="w"> </span>/path/to/extracted/bloodflow
+</span></code></pre></div>
+<p>For a pre-release rehearsal, the archived source and executable share the
+candidate version. The development checkout still reports the last release.
+Use the extracted source for this check to avoid a version mismatch.</p>
 <p><code>npm run benchmark</code> uses 100 repositories. <code>npm run benchmark:scale</code> builds
 once and runs the four sizes below. To measure other sizes with an existing
 binary, use <code>python3 tests/benchmark.py --runs 5 100 500</code>. The script checks
@@ -649,8 +664,8 @@ and no remaining child processes. The test fails on a changed descriptor
 or thread count, a lingering child, or more than 8 MiB of resident growth
 between the first and last samples. Small changes in memory use are normal.</p>
 <p>For a longer run with an existing binary:</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">BLOODFLOW_TEST_REPOS</span><span class="o">=</span><span class="m">10</span><span class="w"> </span><span class="nv">BLOODFLOW_TEST_REFRESHES</span><span class="o">=</span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>python3<span class="w"> </span>tests/integration.py<span class="w"> </span>Scanner.test_refresh_resources
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">BLOODFLOW_TEST_REPOS</span><span class="o">=</span><span class="m">10</span><span class="w"> </span><span class="nv">BLOODFLOW_TEST_REFRESHES</span><span class="o">=</span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>python3<span class="w"> </span>tests/integration.py<span class="w"> </span>Scanner.test_refresh_resources
 </span></code></pre></div>
 <h2 id="ai-assisted-development-notes">AI-assisted development notes<a class="headerlink" href="#ai-assisted-development-notes" title="Permanent link">&para;</a></h2>
 <p>About 12 minutes elapsed from starting setup to the first passing full

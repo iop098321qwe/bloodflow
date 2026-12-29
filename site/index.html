@@ -365,6 +365,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="CLI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#preparing-scripts-for-the-dashboard-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Preparing scripts for the dashboard default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Examples
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -596,6 +624,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="CLI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#preparing-scripts-for-the-dashboard-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Preparing scripts for the dashboard default
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Examples
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -672,8 +728,9 @@
 
 <h1 id="bloodflow">BloodFlow<a class="headerlink" href="#bloodflow" title="Permanent link">&para;</a></h1>
 <p>BloodFlow is a Git dashboard and tmux project launcher written in Blood.
-Run <code>bloodflow</code> for a one-time table, <code>bloodflow --json</code> for scripts or
-<code>bloodflow --tui</code> for the interactive dashboard.</p>
+Run <code>bloodflow</code> for a one-time table, <code>bloodflow --json</code> for structured
+output or <code>bloodflow --tui</code> for the interactive dashboard. Use <code>--cli</code> to
+request the table explicitly.</p>
 <p>Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
 configuration, including any automatic fetch settings.</p>
@@ -686,7 +743,7 @@ command. Signed packages are also available on GitHub Releases.</p>
 <code>omarchy pkg add bloodflow-bin</code>. Optional dashboard tools are available
 with <code>omarchy pkg add tmux lazygit wl-clipboard</code>. AUR publication is disabled.</p>
 <h2 id="try-it">Try it<a class="headerlink" href="#try-it" title="Permanent link">&para;</a></h2>
-<p>These examples describe the 0.0.2 build. For an installed package, use
+<p>These examples describe the current source tree. For an installed package, use
 <code>bloodflow</code> in place of <code>./bloodflow</code>. Run <code>bloodflow --help</code> to check
 which options your build supports.</p>
 <p>From the repository root, build with <a href="https://blood-lang.org">Blood</a>
@@ -747,11 +804,24 @@ collisions.</p>
 session picker (default: prefix then <code>s</code>). From outside tmux, detach
 (default: prefix then <code>d</code>) to return to the dashboard.</p>
 <h2 id="cli">CLI<a class="headerlink" href="#cli" title="Permanent link">&para;</a></h2>
+<h3 id="preparing-scripts-for-the-dashboard-default">Preparing scripts for the dashboard default<a class="headerlink" href="#preparing-scripts-for-the-dashboard-default" title="Permanent link">&para;</a></h3>
+<p>Bare <code>bloodflow</code> still prints a table, even in a terminal. The plan for
+0.1.0 is to open the dashboard when both input and output are terminals.
+Pipes and redirected files would keep the table. A script running under
+a pseudo-terminal can look interactive, so select its output explicitly.</p>
+<p>Check <code>bloodflow --help</code> on every machine first. Published 0.0.2 and
+earlier builds do not recognize <code>--cli</code>. Once all installations list it,
+replace <code>bloodflow --dirty .</code> with <code>bloodflow --cli --dirty .</code> for the
+same output and exit status. Keep existing <code>--json</code> and <code>--tui</code> commands.</p>
+<p>Choose only one of <code>--cli</code>, <code>--json</code> and <code>--tui</code>. Use <code>--refresh</code> only
+with <code>--tui</code>. Run <code>--doctor</code> and <code>--version</code> separately.</p>
+<h3 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h3>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>./bloodflow
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>./bloodflow<span class="w"> </span>--dirty<span class="w"> </span>--sort<span class="w"> </span>activity<span class="w"> </span>~/work<span class="w"> </span>~/projects
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>./bloodflow<span class="w"> </span>--stale<span class="w"> </span><span class="m">30</span><span class="w"> </span>--exclude<span class="w"> </span>archive<span class="w"> </span>~/work
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>./bloodflow<span class="w"> </span>--jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>--json<span class="w"> </span>~/work
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>./bloodflow<span class="w"> </span>--help
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>./bloodflow<span class="w"> </span>--cli<span class="w"> </span>--dirty<span class="w"> </span>.
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>./bloodflow<span class="w"> </span>--dirty<span class="w"> </span>--sort<span class="w"> </span>activity<span class="w"> </span>~/work<span class="w"> </span>~/projects
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>./bloodflow<span class="w"> </span>--stale<span class="w"> </span><span class="m">30</span><span class="w"> </span>--exclude<span class="w"> </span>archive<span class="w"> </span>~/work
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>./bloodflow<span class="w"> </span>--jobs<span class="w"> </span><span class="m">1</span><span class="w"> </span>--json<span class="w"> </span>~/work
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>./bloodflow<span class="w"> </span>--help
 </span></code></pre></div>
 <p><code>CHANGED</code> counts tracked paths with staged, unstaged or conflicting changes
 once each. <code>UNTRACKED</code> counts individual new files. <code>--dirty</code> includes both.
@@ -775,8 +845,9 @@ If the option is unknown, check <code>command -v bloodflow</code> and
 <code>bloodflow --help</code>. A local build and an older installed package can
 coexist. Use <code>./bloodflow</code> to run the build in the current directory.</p>
 <ul>
-<li><strong><code>FAIL git</code></strong>: run <code>git --version</code>. Install Git or correct <code>PATH</code> if
-  the command is missing or fails. Scanning requires a working Git.</li>
+<li><strong><code>FAIL git</code></strong>: run <code>command -v git</code> and <code>git --version</code>. Check <code>PATH</code>
+  if Git is missing or reports unexpected output. If the version check
+  times out, check for a slow wrapper. Scanning requires a working Git.</li>
 <li><strong><code>FAIL default root</code></strong>: check <code>BLOODFLOW_ROOT</code> and directory
   permissions. Pass an explicit directory or run <code>unset BLOODFLOW_ROOT</code>
   to scan the current directory.</li>
