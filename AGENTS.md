@@ -52,7 +52,7 @@ Check manifests and scripts before changing a workflow.
 - `.github/workflows/verify.yml`: read-only release and pacman checks.
 - `.gitignore`: dependency directories, caches and local executable.
 - `.husky/commit-msg`: invoke Commitlint on the proposed message.
-- `.versionrc.cjs`: release section mappings and hidden types.
+- `.versionrc.cjs`: npm and Blood version updates and changelog sections.
 - `AGENTS.md`: repository instructions.
 - `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
@@ -128,10 +128,12 @@ Check manifests and scripts before changing a workflow.
 ## CI and Release
 
 - Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker,
-  curl and GnuPG. It tests both upgrades from signed 0.0.1 packages.
+  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
+  patch bump in a temporary copy and upgrades both signed packages.
   Keep signing secrets out of builds and pull requests.
-- Match `VERSION` in `src/cli.blood` to `src/package.blood`, `package.json`
-  and `package-lock.json` before running release checks.
+- Leave version changes to `commit-and-tag-version` at the release cut.
+  Preview with `npx commit-and-tag-version --dry-run`. Check npm, the
+  Blood manifest and the CLI version with `node .versionrc.cjs`.
 - Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when `PUBLISH_PAGES=true`. See
   `docs/packaging.md` for AUR activation and release recovery.
