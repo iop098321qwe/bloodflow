@@ -15,14 +15,21 @@ priv fn io_reason(kind: std.sys.IoKind) -> str {
     }
 }
 
-priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sys.Fs } {
+priv fn discover(roots: Vec<std.path.OsPath>, exclude: Vec<str>) -> Discovery needs { std.sys.Fs } {
     let result = Discovery {}
     let skip: Vec<str> = [
         ".git", ".cache", ".venv", "node_modules", "target", "vendor", "__pycache__",
     ]
     let pending: Vec<str> = []
     let seen: Set<str> = Set.new()
-    for root in roots {
+    for operand in roots {
+        // Lossy decoding can resolve to an entirely different checkout.
+        let root = operand.to_str() catch {
+            std.Malformed { .. } => {
+                result.errors.push("non-UTF-8 root: ${operand.display_safe()}")
+                continue
+            }
+        }
         let path = std.sys.Fs.resolve(root) catch {
             std.sys.IoError { kind, .. } => {
                 result.errors.push("cannot resolve $root: ${io_reason(kind)}")
@@ -34,13 +41,25 @@ priv fn discover(roots: Vec<str>, exclude: Vec<str>) -> Discovery needs { std.sy
     while !pending.is_empty() {
         let path = pending.pop() ?? ""
         if !seen.insert(path.clone()) { continue }
-        let entries = std.sys.Fs.list(path) catch {
+        let listing = std.sys.Fs.list_lossless(path) catch {
             std.sys.IoError { kind, .. } => {
                 result.errors.push("cannot list $path: ${io_reason(kind)}")
                 continue
             }
         }
-        for entry in entries {
+        for name in listing.invalid {
+            let child = std.path.OsPath.from_str(path).join(name)
+            let info = std.sys.Fs.stat_os(child) catch {
+                std.sys.IoError { kind, .. } => {
+                    result.errors.push("cannot inspect ${child.display_safe()}: ${io_reason(kind)}")
+                    continue
+                }
+            }
+            if info.kind is .Dir {
+                result.errors.push("skipping non-UTF-8 directory: ${child.display_safe()}")
+            }
+        }
+        for entry in listing.entries {
             if entry.name == ".git" && (entry.kind is .Dir | .File) {
                 result.paths.push(path.clone())
             } else if entry.kind is .Dir && !skip.contains(entry.name)

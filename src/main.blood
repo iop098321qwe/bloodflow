@@ -24,15 +24,16 @@ priv fn check_git() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     ""
 }
 
-priv fn doctor(root: str) -> u8
+priv fn doctor(root: std.path.OsPath) -> u8
         needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let out = "bloodflow $VERSION\n"
     let version = check_git()
     if version.is_empty() { out.push("FAIL git: check the installation and PATH\n") }
     else { out.push("OK   $version\n") }
-    let readable = (try std.sys.Fs.list(root)).is_ok()
-    let path = visible(root)
+    let readable = root.is_valid_utf8() && (try std.sys.Fs.list(root.to_str() ?? "")).is_ok()
+    let path = visible(root.display_safe())
     if readable { out.push("OK   default root: $path\n") }
+    else if !root.is_valid_utf8() { out.push("FAIL BLOODFLOW_ROOT must use UTF-8: $path\n") }
     else { out.push("FAIL default root: cannot list $path (check BLOODFLOW_ROOT)\n") }
     for name in ["tmux", "lazygit"] {
         if std.sys.which(name, .AllowScripts) is .Some(program) {
@@ -53,7 +54,7 @@ priv fn doctor(root: str) -> u8
 
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
-        let opt = parse_args(std.os.args()) catch {
+        let opt = parse_words(std.os.args_bytes()) catch {
             UsageError { message } => {
                 std.sys.Stdio.eprintln("bloodflow: ${visible(message)}. Try --help.")
                 return 2
@@ -67,7 +68,11 @@ pub fn main() -> u8 {
             return 0
         }
         if opt.roots.is_empty() {
-            opt.roots.push(std.sys.Env.var_non_empty("BLOODFLOW_ROOT") ?? ".")
+            if std.sys.Env.var_bytes("BLOODFLOW_ROOT") is .Some(root) && !root.is_empty() {
+                opt.roots.push(std.path.OsPath.from_bytes(root))
+            } else {
+                opt.roots.push(std.path.OsPath.from_str("."))
+            }
         }
         if opt.doctor { return doctor(opt.roots[0]) }
         if opt.tui {
