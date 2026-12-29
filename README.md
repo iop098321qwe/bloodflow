@@ -8,11 +8,16 @@ Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
 configuration, including any automatic fetch settings.
 
-## Arch Linux
+## Arch Linux and Omarchy
 
-Starting with `v0.0.1`, use the [Arch installation guide](https://github.com/iop098321qwe/bloodflow/blob/main/docs/packaging.md)
-to verify the signing key and install either package from GitHub Releases
-or the BloodFlow pacman repository. AUR publication is disabled.
+Follow the [installation guide](https://github.com/iop098321qwe/bloodflow/blob/main/docs/packaging.md)
+to verify the signing key and enable the BloodFlow pacman repository.
+Choose `bloodflow` or `bloodflow-bin` on x86_64. Both install the same
+command. Signed packages are also available on GitHub Releases.
+
+On Omarchy, use `omarchy update` after adding the repository, then
+`omarchy pkg add bloodflow-bin`. Optional dashboard tools are available
+with `omarchy pkg add tmux lazygit wl-clipboard`. AUR publication is disabled.
 
 ## Try it
 
