@@ -49,8 +49,7 @@ jobs:
           unset SUBKEY
           cp packaging/bloodflow.asc out/
           bash packaging/arch/sign.sh out
-          gpg --dearmor < packaging/bloodflow.asc > public.gpg
-          gpgv --keyring "$PWD/public.gpg" out/SHA256SUMS.sig out/SHA256SUMS
+          bash packaging/verify.sh "$GITHUB_REF_NAME" out packaging/bloodflow.asc
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -64,7 +63,12 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
+  verify:
+    needs: [publish, pages]
+    uses: ./.github/workflows/verify.yml
+    with:
+      tag: ${{ github.ref_name }}
   aur:
-    needs: publish
+    needs: verify
     if: vars.AUR_PUBLISH_ENABLED == 'true'
     uses: ./.github/workflows/aur.yml

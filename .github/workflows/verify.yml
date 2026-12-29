@@ -1,0 +1,34 @@
+name: Verify published packages
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Expected latest stable release (vX.Y.Z or latest)
+        required: true
+        default: latest
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CHECK_PAGES: ${{ vars.PUBLISH_PAGES }}
+        run: |
+          site=
+          if [[ $CHECK_PAGES == true ]]; then
+            site=https://iop098321qwe.github.io/bloodflow
+          fi
+          bash packaging/release.sh verify "$TAG" "$RUNNER_TEMP/assets" "$site"

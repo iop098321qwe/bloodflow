@@ -49,6 +49,7 @@ Check manifests and scripts before changing a workflow.
 - `.github/workflows/ci.yml`: Arch package and application checks.
 - `.github/workflows/pages.yml`: documentation and pacman hosting.
 - `.github/workflows/release.yml`: stable release signing and uploads.
+- `.github/workflows/verify.yml`: read-only release and pacman checks.
 - `.gitignore`: dependency directories, caches and local executable.
 - `.husky/commit-msg`: invoke Commitlint on the proposed message.
 - `.versionrc.cjs`: release section mappings and hidden types.
@@ -72,7 +73,8 @@ Check manifests and scripts before changing a workflow.
 - `packaging/aur/bloodflow-bin/PKGBUILD.in`: binary recipe template.
 - `packaging/aur/bloodflow/PKGBUILD.in`: source recipe template.
 - `packaging/bloodflow.asc`: public release verification key.
-- `packaging/release.sh`: select stable releases and verify assets.
+- `packaging/release.sh`: select and download signed stable releases.
+- `packaging/verify.sh`: verify signatures, metadata and hosted packages.
 - `site/`: generated Zensical output, summarized here as one directory.
 - `src/cli.blood`: options, filtering, sorting and tabular output.
 - `src/cli_tests.blood`: CLI behavior and display checks.
@@ -131,6 +133,8 @@ Check manifests and scripts before changing a workflow.
 - Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when `PUBLISH_PAGES=true`. See
   `docs/packaging.md` for AUR activation and release recovery.
+- Verify published packages runs after Pages and before optional AUR
+  publication. Rerun it independently for a read-only check.
 - Use Conventional Commits for every authored commit, including
   documentation: `type(scope): subject`. Omit the scope when it
   would merely repeat the subject.
