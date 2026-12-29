@@ -25,6 +25,18 @@ It compares the older default table to both the default and `--cli`, and
 checks `--json` separately. Help, diagnostics from `--doctor` and version
 strings intentionally vary across releases.
 
+The Arch build extracts the portable archive and runs the integration
+suite against that executable. Repeat it using the corresponding source
+tree (including the matching Blood manifest) and a trusted executable:
+
+```sh
+python3 tests/integration.py --binary /path/to/extracted/bloodflow
+```
+
+For a pre-release rehearsal, the archived source and executable share the
+candidate version. The development checkout still reports the last release.
+Use the extracted source for this check to avoid a version mismatch.
+
 `npm run benchmark` uses 100 repositories. `npm run benchmark:scale` builds
 once and runs the four sizes below. To measure other sizes with an existing
 binary, use `python3 tests/benchmark.py --runs 5 100 500`. The script checks

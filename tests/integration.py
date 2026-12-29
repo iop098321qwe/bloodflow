@@ -10,13 +10,15 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import termios
 import time
 import unittest
 
 
-BIN = Path(__file__).resolve().parents[1] / "bloodflow"
+SOURCE = Path(__file__).resolve().parents[1]
+BIN = SOURCE / "bloodflow"
 ENV = {k: v for k, v in os.environ.items()
        if not k.startswith(("GIT_", "BLOODFLOW_"))}
 ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
@@ -319,7 +321,7 @@ class Scanner(unittest.TestCase):
         finish()
 
     def test_version_matches_package_without_git_or_checkout(self):
-        manifest = (BIN.parent / "src/package.blood").read_text()
+        manifest = (SOURCE / "src/package.blood").read_text()
         version = re.search(r'^\s*version: "([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.M)[1]
         result = self.cli("--version", PATH=str(self.root), BLOODFLOW_ROOT="/missing")
         self.assertEqual(result.stdout, f"bloodflow {version}\n")
@@ -564,6 +566,23 @@ class Scanner(unittest.TestCase):
         self.assertNotIn("extra line", result.stderr)
         self.assertLess(result.stderr.count("春"), 80)
         self.assertNotIn("\x1b", result.stderr)
+
+    def test_table_and_dashboard_with_only_git_on_path(self):
+        mixed_checkout(self.root / "demo")
+        (self.root / "git").symlink_to(shutil.which("git"))
+        env = dict(PATH=str(self.root), HOME=str(self.root),
+                   DISPLAY="", WAYLAND_DISPLAY="")
+        result = self.cli("--cli", "--dirty", **env)
+        self.assertEqual(result.stderr, "")
+        self.assertIn("demo", result.stdout)
+        self.assertEqual(self.cli(**env).stdout, result.stdout)
+        self.assertEqual(self.rows(**env)[0]["name"], "demo")
+        _, _, expect, finish = self.dashboard(**env)
+        expect(b"> demo")
+        expect(b"Cannot find tmux", b"t")
+        expect(b"No clipboard", b"y")
+        expect(b"> demo", b"r")
+        finish()
 
     def test_missing_dependencies(self):
         init(self.root / "first")
@@ -1027,4 +1046,9 @@ class Scanner(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--binary"]:
+        if len(sys.argv) < 3:
+            raise SystemExit("--binary needs a path to a trusted executable")
+        BIN = Path(sys.argv[2]).resolve(strict=True)
+        del sys.argv[1:3]
     unittest.main()
