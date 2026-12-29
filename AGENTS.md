@@ -87,6 +87,7 @@ Check manifests and scripts before changing a workflow.
 - `src/scan_tests.blood`: discovery and status parser checks.
 - `src/terminal.blood`: terminal lifecycle, refresh and tmux project launch.
 - `tests/benchmark.py`: Linux speed and memory measurements.
+- `tests/compatibility.py`: compare one-shot output with a trusted release.
 - `tests/integration.py`: temporary Git fixtures and pseudo-terminal tests.
 - `todo.txt`: user-managed tasks, off limits to agents.
 - `workspace.blood`: compiler pin and package location.
