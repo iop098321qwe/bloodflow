@@ -137,6 +137,28 @@ class Scanner(unittest.TestCase):
                     self.assertEqual(self.one_shot(tty_in=stdin, tty_out=stdout),
                                      (expected, ""))
 
+    def test_terminal_and_pipe_agree_on_partial_results(self):
+        mixed_checkout(self.root / "project")
+        for mode in ([], ["--json"]):
+            args = [*mode, "--dirty", "project", "missing"]
+            captured = self.cli(*args, status=1)
+            self.assertIn("project", captured.stdout)
+            self.assertNotIn("missing", captured.stdout)
+            self.assertIn("missing", captured.stderr)
+            self.assertEqual(self.one_shot(*args, status=1),
+                             (captured.stdout, captured.stderr))
+
+    def test_explicit_roots_override_environment_with_interleaved_options(self):
+        init(self.root / "default")
+        init(self.root / "--dirty")
+        mixed_checkout(self.root / "work")
+        env = {"BLOODFLOW_ROOT": "default"}
+        self.assertEqual([r["name"] for r in self.rows(**env)], ["default"])
+        args = ["work", "--jobs", "1", "--sort", "name", "--", "--dirty"]
+        self.assertEqual([r["name"] for r in self.rows(*args, **env)],
+                         ["--dirty", "work"])
+        self.assertEqual(self.cli(*args, **env).stdout, self.cli(*args).stdout)
+
     def test_mixed_and_conflicted_checkouts_preserve_index(self):
         repos = [conflicted_checkout(self.root / "conflict"),
                  mixed_checkout(self.root / "mixed")]
