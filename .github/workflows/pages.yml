@@ -1,7 +1,13 @@
 name: Documentation and pacman repository
 on:
   push:
-    paths: [README.md, AGENTS.md, 'docs/**', zensical.toml, .github/workflows/pages.yml]
+    paths:
+      - README.md
+      - AGENTS.md
+      - PLAN.md
+      - 'docs/**'
+      - zensical.toml
+      - .github/workflows/pages.yml
   workflow_dispatch:
   workflow_call:
 permissions:
