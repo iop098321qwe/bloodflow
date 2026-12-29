@@ -137,6 +137,24 @@ class Scanner(unittest.TestCase):
                     self.assertEqual(self.one_shot(tty_in=stdin, tty_out=stdout),
                                      (expected, ""))
 
+    def test_explicit_table_matches_default_in_pipes_and_terminals(self):
+        init(self.root / "clean")
+        mixed_checkout(self.root / "dirty")
+        (self.root / "empty").mkdir()
+        cases = [
+            ([], 0), (["empty"], 0), (["clean"], 0), (["--dirty"], 0),
+            (["clean", "--stale", "1", "dirty", "--sort", "activity"], 0),
+            (["--jobs", "1", "--exclude", "clean"], 0),
+            (["dirty", "missing"], 1),
+        ]
+        for args, status in cases:
+            with self.subTest(arguments=args):
+                expected = self.cli(*args, status=status)
+                actual = self.cli("--cli", *args, status=status)
+                streams = (expected.stdout, expected.stderr)
+                self.assertEqual((actual.stdout, actual.stderr), streams)
+                self.assertEqual(self.one_shot(*args, "--cli", status=status), streams)
+
     def test_terminal_and_pipe_agree_on_partial_results(self):
         mixed_checkout(self.root / "project")
         for mode in ([], ["--json"]):

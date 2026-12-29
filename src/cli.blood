@@ -12,6 +12,7 @@ Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
   --stale DAYS          Last commit at least DAYS old; omit unborn branches
   --sort name|activity  Order by name (default) or most recent commit
   --jobs N              Inspect 1 to 32 repositories at once (default: 4)
+  --cli                 Print the one-time repository table (default)
   --json                Write a JSON array with Unix commit timestamps
   --tui                 Browse, filter and open projects interactively
   --refresh SECONDS     Dashboard scan interval, 1 to 3600 (default: 10)
@@ -23,7 +24,7 @@ Tracking counts use local refs. No fetch is performed.
 """
 
 @derive(Copy, Eq)
-priv enum OutputMode { Auto, Json, Tui }
+priv enum OutputMode { Auto, Cli, Json, Tui }
 
 priv struct Options {
     priv roots: Vec<std.path.OsPath> = [],
@@ -45,6 +46,9 @@ priv struct UsageError { priv message: str }
 priv fn select_mode(current: OutputMode, requested: OutputMode) -> OutputMode
         fails { UsageError } {
     if current is .Auto || current == requested { return requested }
+    if current is .Cli || requested is .Cli {
+        fail UsageError { message: "choose only one of --cli, --json or --tui" }
+    }
     fail UsageError { message: "choose either --json or --tui" }
 }
 
@@ -72,6 +76,7 @@ priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } 
                 opt.doctor = arg == "--doctor"
             },
             "--dirty" => { opt.dirty_only = true },
+            "--cli" => { opt.mode = select_mode(opt.mode, .Cli)? },
             "--json" => { opt.mode = select_mode(opt.mode, .Json)? },
             "--tui" => { opt.mode = select_mode(opt.mode, .Tui)? },
             "--exclude" | "--sort" | "--stale" | "--jobs" | "--refresh" => {
