@@ -8,28 +8,44 @@ priv fn interactive() -> bool needs { std.sys.Stdio } {
     std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
 }
 
-priv fn check_git() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let .Some(path) = std.sys.which("git", .AllowScripts) else { return "" }
+priv struct GitCheckError { priv reason: str }
+
+priv fn check_git() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+        fails { GitCheckError } {
+    let .Some(path) = std.sys.which("git", .AllowScripts) else {
+        fail GitCheckError { reason: "missing on PATH; install Git or fix PATH" }
+    }
     let cmd = std.sys.command(path)
     cmd.args = ["--version"]
     cmd.env = .Some(git_env())
     std.sys.timeout(mut cmd, 2000000000)
     let result = std.sys.Process.run_status(cmd) catch {
-        std.sys.IoError { .. } => { return "" }
+        std.sys.IoError { kind, .. } => {
+            fail GitCheckError { reason: "cannot run git --version: ${io_reason(kind)}" }
+        }
     }
-    if !result.timed_out && result.status is .Code { code: 0 }
-            && result.stdout.starts_with("git version ") {
-        return visible(result.stdout.trim())
+    if result.timed_out {
+        fail GitCheckError { reason: "git --version timed out after 2s" }
     }
-    ""
+    if !(result.status is .Code { code: 0 }) {
+        fail GitCheckError { reason: "git --version failed; check the Git installation" }
+    }
+    if !result.stdout.starts_with("git version ") || result.stdout.trim() == "git version" {
+        fail GitCheckError { reason: "unexpected git --version output; check PATH" }
+    }
+    visible(result.stdout.trim())
 }
 
 priv fn doctor(root: std.path.OsPath) -> u8
         needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let out = "bloodflow $VERSION\n"
-    let version = check_git()
-    if version.is_empty() { out.push("FAIL git: check the installation and PATH\n") }
-    else { out.push("OK   $version\n") }
+    let version = check_git() catch {
+        GitCheckError { reason } => {
+            out.push("FAIL git: $reason\n")
+            ""
+        }
+    }
+    if !version.is_empty() { out.push("OK   $version\n") }
     let readable = root.is_valid_utf8() && (try std.sys.Fs.list(root.to_str() ?? "")).is_ok()
     let path = visible(root.display_safe())
     if readable { out.push("OK   default root: $path\n") }
@@ -39,11 +55,17 @@ priv fn doctor(root: std.path.OsPath) -> u8
         if std.sys.which(name, .AllowScripts) is .Some(program) {
             out.push("OK   $name: ${visible(program)}\n")
         } else {
-            out.push("WARN $name: missing on PATH (optional launcher tool)\n")
+            let keys = if name == "tmux" { "t and Enter" } else { "Enter" }
+            out.push("WARN $name: missing on PATH (optional; needed for $keys)\n")
         }
     }
     if clipboard() is .Some(cmd) { out.push("OK   clipboard: ${visible(cmd.program)}\n") }
-    else { out.push("WARN clipboard: need wl-copy or xclip and a display (optional)\n") }
+    else if std.sys.Env.var_non_empty("WAYLAND_DISPLAY").is_none()
+            && std.sys.Env.var_non_empty("DISPLAY").is_none() {
+        out.push("WARN clipboard: no Wayland or X11 display (optional; needed for y)\n")
+    } else {
+        out.push("WARN clipboard: need wl-copy on Wayland or xclip on X11 (optional; y)\n")
+    }
     if interactive() { out.push("OK   interactive terminal\n") }
     else { out.push("INFO --tui requires interactive input and output\n") }
     std.sys.Stdio.write_out_no_sigpipe(out) catch {
