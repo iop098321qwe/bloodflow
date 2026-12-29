@@ -243,6 +243,32 @@ class Scanner(unittest.TestCase):
             for args in ([command, "--cli"], ["--cli", command]):
                 self.assertIn("by itself", self.cli(*args, status=2).stderr)
 
+    def test_json_types_escaping_and_local_tracking_counts(self):
+        tracked = mixed_checkout(self.root / 'a "好"\\\n\t\x1b')
+        git(tracked, "branch", "upstream")
+        git(tracked, "branch", "--set-upstream-to=upstream")
+        unborn = init(self.root / "b", commit=False)
+        expected = [
+            dict(name=tracked.name, path=str(tracked), branch="main", changed=2,
+                 untracked=1, ahead=0, behind=0, last_commit=1577836800),
+            dict(name="b", path=str(unborn), branch="main", changed=0,
+                 untracked=0, ahead=None, behind=None, last_commit=None),
+        ]
+        for workers in ("1", "32"):
+            result = self.cli("--jobs", workers, "--json")
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(result.stdout.count("\n"), 1)
+            self.assertTrue(result.stdout.endswith("\n"))
+            self.assertNotIn("\x1b", result.stdout)
+            rows = json.loads(result.stdout)
+            self.assertEqual(rows, expected)
+            # Python considers False equal to 0 and True equal to 1.
+            for row, reference in zip(rows, expected, strict=True):
+                for key, value in row.items():
+                    self.assertIs(type(value), type(reference[key]), key)
+        self.assertEqual(self.rows("--dirty"), expected[:1])
+        self.assertEqual(self.rows("--stale", "0"), expected[:1])
+
     def test_usage_errors_only_write_stderr(self):
         cases = [
             (["--sort", "recent"], "--sort expects name or activity"),
