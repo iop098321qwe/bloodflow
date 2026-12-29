@@ -7,6 +7,7 @@ export BASELINE=0.0.2-1
 tmp=$(mktemp -d)
 trap 'rm -rf "${tmp:?}"' EXIT
 src=$PWD
+node .versionrc.cjs
 # Before the release cut, exercise a real upgrade in an isolated copy.
 # Tagged builds must always match the committed checkout exactly.
 if [[ -z ${1:-} ]] && grep -Fxq "    version: \"${BASELINE%-*}\"" src/package.blood; then
@@ -19,6 +20,7 @@ if [[ -z ${1:-} ]] && grep -Fxq "    version: \"${BASELINE%-*}\"" src/package.bl
         npx --yes commit-and-tag-version@13.6.3 --release-as patch \
             --skip.changelog --skip.commit --skip.tag
     )
+    node tests/versioning.cjs "$src"
 fi
 docker build -q -t bloodflow-arch:validation packaging/arch
 id=$(docker create -v "$src:/src:ro" bloodflow-arch:validation \

@@ -143,7 +143,9 @@ is listed as OK before extracting it.
    Test with Node.js 22.12+, npm, Docker, Bash, curl and GnuPG from the root:
    `bash packaging/arch/validate.sh "$(mktemp -d)/out"`. When the checkout
    still matches the upgrade baseline, this rehearses a patch bump in a
-   temporary copy without creating a release commit or tag.
+   temporary copy without creating a release commit or tag. The validator
+   checks the exact patch increment and exercises the consistency check
+   with each bump target left behind in a separate test fixture.
    CI downloads both signed `v0.0.2` packages and verifies them against
    `packaging/bloodflow.asc`. A network-isolated Arch container upgrades
    each to the candidate, compares one-shot results against the previous

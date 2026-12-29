@@ -89,6 +89,7 @@ Check manifests and scripts before changing a workflow.
 - `tests/benchmark.py`: Linux speed and memory measurements.
 - `tests/compatibility.py`: compare one-shot output with a trusted release.
 - `tests/integration.py`: temporary Git fixtures and pseudo-terminal tests.
+- `tests/versioning.cjs`: verify patch rehearsals and reject version drift.
 - `todo.txt`: user-managed tasks, off limits to agents.
 - `workspace.blood`: compiler pin and package location.
 - `zensical.toml`: documentation site settings and navigation.
