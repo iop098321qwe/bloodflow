@@ -67,7 +67,7 @@ Check manifests and scripts before changing a workflow.
 - `packaging/arch/Dockerfile`: Arch test and build environment.
 - `packaging/arch/build.sh`: archives, recipes, packages and databases.
 - `packaging/arch/sign.sh`: sign packages, databases and checksums.
-- `packaging/arch/test.sh`: disposable pacman lifecycle checks.
+- `packaging/arch/test.sh`: offline pacman install, upgrade and removal.
 - `packaging/arch/validate.sh`: build and test with a temporary key.
 - `packaging/aur/bloodflow-bin/PKGBUILD.in`: binary recipe template.
 - `packaging/aur/bloodflow/PKGBUILD.in`: source recipe template.
@@ -123,8 +123,9 @@ Check manifests and scripts before changing a workflow.
 
 ## CI and Release
 
-- Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker
-  and GnuPG. Keep signing secrets out of builds and pull requests.
+- Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker,
+  curl and GnuPG. It tests both upgrades from signed 0.0.1 packages.
+  Keep signing secrets out of builds and pull requests.
 - Match `VERSION` in `src/cli.blood` to `src/package.blood`, `package.json`
   and `package-lock.json` before running release checks.
 - Publish stable tags from main with signing approval. Pages combines

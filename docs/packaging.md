@@ -60,11 +60,15 @@ is listed as OK before extracting it.
 
 ## Maintainer checklist
 
-1. Match `src/package.blood`, `package.json` and `package-lock.json` to
-   the release version. Test with Docker, Bash and GnuPG from the root:
-   `bash packaging/arch/validate.sh "$(mktemp -d)/out" v0.0.1`.
-   The output is unsigned. CI uses a temporary key in an isolated Arch
-   container for installation, simulated upgrade and removal checks.
+1. Match `VERSION` in `src/cli.blood`, `src/package.blood`, `package.json`
+   and `package-lock.json` to the release version. Test with Docker, Bash,
+   curl and GnuPG from the root:
+   `bash packaging/arch/validate.sh "$(mktemp -d)/out" v0.0.2`.
+   CI downloads both signed `v0.0.1` packages and verifies them against
+   `packaging/bloodflow.asc`. A network-isolated Arch container upgrades
+   each to the candidate, checks the version and scan results, removes it
+   and tests a fresh installation. The candidate uses a disposable signing
+   key for these checks. The build output remains unsigned.
 2. Merge to `main`, then publish a stable GitHub release tagged `vX.Y.Z`
    at the reviewed commit. Leave release assets mutable until upload.
    Drafts, prereleases and older versions cannot trigger publication.
