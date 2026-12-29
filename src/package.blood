@@ -1,6 +1,6 @@
 Package {
     name: "bloodflow"
-    version: "0.0.1"
+    version: "0.0.2"
     entry: "bloodflow.main"
     ffi: Ffi {}
     deps: [Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }]
