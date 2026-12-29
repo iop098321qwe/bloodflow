@@ -283,7 +283,7 @@
   <span class="md-ellipsis">
     
   
-  Arch packages
+  Arch and Omarchy packages
 
     
   </span>
@@ -383,10 +383,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#local-results" class="md-nav__link">
+  <a href="#local-scan-measurements" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Local results
+        Local scan measurements
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeated-dashboard-refreshes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Repeated dashboard refreshes
       </span>
     </span>
   </a>
@@ -501,10 +512,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#local-results" class="md-nav__link">
+  <a href="#local-scan-measurements" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Local results
+        Local scan measurements
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repeated-dashboard-refreshes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Repeated dashboard refreshes
       </span>
     </span>
   </a>
@@ -557,28 +579,37 @@ tmux, Lazygit and Python 3.11 or newer:</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>npm<span class="w"> </span>ci
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>blood<span class="w"> </span>pkg<span class="w"> </span>fetch
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>npm<span class="w"> </span><span class="nb">test</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>python3<span class="w"> </span>tests/benchmark.py<span class="w"> </span><span class="m">100</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>python3<span class="w"> </span>tests/benchmark.py<span class="w"> </span><span class="m">250</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>npm<span class="w"> </span>run<span class="w"> </span>benchmark:scale
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>npm<span class="w"> </span>run<span class="w"> </span>benchmark:refresh
 </span></code></pre></div>
 <p><code>npm test</code> runs Blood tests, checks all code, lints, builds the executable
 and runs the external integration tests. Run <code>blood test</code> on its own while
 editing. It can skip code that the tests do not reach.</p>
+<p><code>npm run benchmark</code> uses 100 repositories. <code>npm run benchmark:scale</code> builds
+once and runs the four sizes below. To measure other sizes with an existing
+binary, use <code>python3 tests/benchmark.py --runs 5 100 500</code>. The script checks
+every path in order and compares each JSON result with the first scan.</p>
 <p>Commit <code>3558196</code> contains the CLI and concurrent scanner. Commit <code>44089b3</code>
 adds the dashboard and tmux launcher.</p>
 <h2 id="what-to-check">What to check<a class="headerlink" href="#what-to-check" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Discovery: nested checkouts, overlapping roots, <code>.git</code> files, exclusions
-   and a symlink cycle.</li>
+<li>Discovery: nested checkouts, submodules, linked worktrees, overlapping
+   roots, exclusions, inaccessible paths and a symlink cycle.</li>
 <li>Git: staged renames, untracked files, detached and unborn branches,
-   local divergence and an unchanged index after a scan.</li>
-<li>CLI: table and JSON, stale and dirty filters, sorting, invalid options
-   and partial results when a path fails.</li>
+   local divergence, a deleted upstream and an unchanged index after a
+   scan. A stalled Git child must exit after the ten-second deadline.</li>
+<li>CLI: check the default table with and without a terminal, JSON fields,
+   <code>--version</code>, <code>--doctor</code>, filters, sorting and partial results. Invalid
+   arguments return 2; failed output writes return 1.</li>
 <li>Performance: compare one and four workers on identical temporary
    repositories. The benchmark fails if results differ.</li>
-<li>Dashboard: a pseudo-terminal drives navigation, search, refresh and quit.
-   A private tmux server and an isolated Lazygit configuration exercise
-   attaching, switching clients, preserving shells and reusing panes. Tests
-   cover same-named projects, missing tmux and restoring terminal settings.</li>
+<li>Dashboard: a pseudo-terminal drives navigation, search, refresh, help,
+   resizing and interrupts. Check the selected checkout and statistics
+   after failures. Stand-ins for <code>wl-copy</code> and <code>xclip</code> capture the literal
+   path without changing the desktop clipboard.</li>
+<li>Project actions: a private tmux server and isolated Lazygit configuration
+   exercise attaching, switching clients, indicators, preserving busy panes
+   and cleaning up failed launches. Test <code>t</code> without Lazygit installed.</li>
 </ol>
 <p>For a hands-on trial, run <code>./bloodflow --tui --refresh 2 ~/work</code> on a trusted
 directory. In a second terminal, create an untracked file in a disposable
@@ -586,20 +617,41 @@ checkout. Check that its <code>NEW</code> count rises, press <code>d</code> to s
 then use <code>/</code> to find it by name. Press Enter to apply the filter, then
 Enter again to open Lazygit. Return to BloodFlow and repeat to verify that
 the same Lazygit pane gets focus.</p>
-<h2 id="local-results">Local results<a class="headerlink" href="#local-results" title="Permanent link">&para;</a></h2>
-<p>The first Phase 5 build passed 12 Blood tests and five integration tests.
-On Linux x86-64, three runs per setting on small one-commit repositories
-gave these median times and maximum sampled scanner memory:</p>
+<h2 id="local-scan-measurements">Local scan measurements<a class="headerlink" href="#local-scan-measurements" title="Permanent link">&para;</a></h2>
+<p>The 0.0.2 development build used Git 2.98.0 on Linux x86-64, an Intel
+Core i5-1135G7 and temporary storage in memory (<code>tmpfs</code>). For each size,
+three runs per worker count alternated which ran first on the same clean,
+one-commit checkouts. Median elapsed times and maximum sampled resident
+memory were:</p>
 <ul>
-<li>100 repositories: 0.583 s and 2,976 KiB with one worker;
-  0.175 s and 3,284 KiB with four.</li>
-<li>250 repositories: 1.577 s and 3,068 KiB with one worker;
-  0.521 s and 3,348 KiB with four.</li>
+<li>100 repositories: 0.240 s and 3,056 KiB with one worker;
+  0.067 s and 3,404 KiB with four.</li>
+<li>250 repositories: 0.604 s and 3,104 KiB with one worker;
+  0.164 s and 3,596 KiB with four.</li>
+<li>500 repositories: 1.201 s and 3,196 KiB with one worker;
+  0.327 s and 3,652 KiB with four.</li>
+<li>1,000 repositories: 2.391 s and 3,404 KiB with one worker;
+  0.645 s and 3,980 KiB with four.</li>
 </ul>
 <p>The timer covers the program and JSON output, excluding fixture creation.
 Linux <code>/proc</code> supplies the scanner's resident high-water mark. Git child
 processes are excluded from memory measurements. Large working trees,
 slow disks and many untracked files can change these results.</p>
+<h2 id="repeated-dashboard-refreshes">Repeated dashboard refreshes<a class="headerlink" href="#repeated-dashboard-refreshes" title="Permanent link">&para;</a></h2>
+<p><code>npm run benchmark:refresh</code> keeps one dashboard process open while it scans
+100 repositories. It adds and removes an untracked file before pressing
+<code>r</code>, then waits for the updated dirty count. After four warm-up refreshes,
+it samples <code>/proc</code> after each of 100 more refreshes. The integration suite
+also runs a shorter check with five repositories and 12 measured refreshes.</p>
+<p>On the same machine, resident memory went from 3,564 to 3,668 KiB, peaking
+at 3,984 KiB. All measured frames had seven file descriptors, six threads
+and no remaining child processes. The test fails on a changed descriptor
+or thread count, a lingering child, or more than 8 MiB of resident growth
+between the first and last samples. Small changes in memory use are normal.</p>
+<p>For a longer run with an existing binary:</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">BLOODFLOW_TEST_REPOS</span><span class="o">=</span><span class="m">10</span><span class="w"> </span><span class="nv">BLOODFLOW_TEST_REFRESHES</span><span class="o">=</span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>python3<span class="w"> </span>tests/integration.py<span class="w"> </span>Scanner.test_refresh_resources
+</span></code></pre></div>
 <h2 id="ai-assisted-development-notes">AI-assisted development notes<a class="headerlink" href="#ai-assisted-development-notes" title="Permanent link">&para;</a></h2>
 <p>About 12 minutes elapsed from starting setup to the first passing full
 suite. Token counts were unavailable. There was no comparison project in
@@ -652,7 +704,7 @@ this experiment repeatable; re-run the suite before upgrading.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../packaging/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Arch packages">
+          <a href="../packaging/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Arch and Omarchy packages">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -662,7 +714,7 @@ this experiment repeatable; re-run the suite before upgrading.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Arch packages
+                Arch and Omarchy packages
               </div>
             </div>
           </a>

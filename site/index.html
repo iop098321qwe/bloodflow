@@ -307,10 +307,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#arch-linux" class="md-nav__link">
+  <a href="#arch-linux-and-omarchy" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Arch Linux
+        Arch Linux and Omarchy
       </span>
     </span>
   </a>
@@ -368,10 +368,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Troubleshooting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#scope-and-safety" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Scope and safety
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations
       </span>
     </span>
   </a>
@@ -411,7 +433,7 @@
   <span class="md-ellipsis">
     
   
-  Arch packages
+  Arch and Omarchy packages
 
     
   </span>
@@ -516,10 +538,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#arch-linux" class="md-nav__link">
+  <a href="#arch-linux-and-omarchy" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Arch Linux
+        Arch Linux and Omarchy
       </span>
     </span>
   </a>
@@ -577,10 +599,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Troubleshooting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#scope-and-safety" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Scope and safety
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Known limitations
       </span>
     </span>
   </a>
@@ -628,42 +672,77 @@
 
 <h1 id="bloodflow">BloodFlow<a class="headerlink" href="#bloodflow" title="Permanent link">&para;</a></h1>
 <p>BloodFlow is a Git dashboard and tmux project launcher written in Blood.
-Scan local working trees in the dashboard, a table or JSON.
-Scanning uses local refs and working tree status. It never fetches, stages
+Run <code>bloodflow</code> for a one-time table, <code>bloodflow --json</code> for scripts or
+<code>bloodflow --tui</code> for the interactive dashboard.</p>
+<p>Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
 configuration, including any automatic fetch settings.</p>
-<h2 id="arch-linux">Arch Linux<a class="headerlink" href="#arch-linux" title="Permanent link">&para;</a></h2>
-<p>Starting with <code>v0.0.1</code>, use the <a href="https://github.com/iop098321qwe/bloodflow/blob/main/docs/packaging.md">Arch installation guide</a>
-to verify the signing key and install either package from GitHub Releases
-or the BloodFlow pacman repository. AUR publication is disabled.</p>
+<h2 id="arch-linux-and-omarchy">Arch Linux and Omarchy<a class="headerlink" href="#arch-linux-and-omarchy" title="Permanent link">&para;</a></h2>
+<p>Follow the <a href="https://github.com/iop098321qwe/bloodflow/blob/main/docs/packaging.md">installation guide</a>
+to verify the signing key and enable the BloodFlow pacman repository.
+Choose <code>bloodflow</code> or <code>bloodflow-bin</code> on x86_64. Both install the same
+command. Signed packages are also available on GitHub Releases.</p>
+<p>On Omarchy, use <code>omarchy update</code> after adding the repository, then
+<code>omarchy pkg add bloodflow-bin</code>. Optional dashboard tools are available
+with <code>omarchy pkg add tmux lazygit wl-clipboard</code>. AUR publication is disabled.</p>
 <h2 id="try-it">Try it<a class="headerlink" href="#try-it" title="Permanent link">&para;</a></h2>
+<p>These examples describe the 0.0.2 build. For an installed package, use
+<code>bloodflow</code> in place of <code>./bloodflow</code>. Run <code>bloodflow --help</code> to check
+which options your build supports.</p>
 <p>From the repository root, build with <a href="https://blood-lang.org">Blood</a>
 0.0.25, Clang 16+ and Git on Linux. The first build needs access to GitHub
 for the locked Blood packages.</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>blood<span class="w"> </span>pkg<span class="w"> </span>fetch
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>blood<span class="w"> </span>build<span class="w"> </span>bloodflow.main<span class="w"> </span>-o<span class="w"> </span>./bloodflow
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>./bloodflow<span class="w"> </span>--tui<span class="w"> </span>~/Documents/github_repositories
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>./bloodflow<span class="w"> </span>--version
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>./bloodflow<span class="w"> </span>--doctor
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>./bloodflow<span class="w"> </span>--tui<span class="w"> </span>~/Documents/github_repositories
 </span></code></pre></div>
 <p>The executable needs Git on <code>PATH</code>. Run it from any directory. Pass one or
 more roots, set <code>BLOODFLOW_ROOT</code> for a single default, or omit both to scan
-the current directory.</p>
+the current directory. Explicit roots take precedence over <code>BLOODFLOW_ROOT</code>.
+Use <code>--</code> before a path beginning with a dash.</p>
+<p>Run <code>--version</code> or <code>--doctor</code> on its own. <code>--version</code> works without Git.
+<code>--doctor</code> checks Git and the default directory without scanning checkouts.
+It lists optional tmux, Lazygit and clipboard tools and reports whether
+the terminal supports interactive input and output. Missing optional
+tools only affect the corresponding shortcuts.</p>
 <h2 id="dashboard">Dashboard<a class="headerlink" href="#dashboard" title="Permanent link">&para;</a></h2>
+<p>Use a terminal at least 44 columns wide and 9 rows high.</p>
 <ul>
-<li>Move with the arrows or <code>j</code> and <code>k</code>. Jump to the ends with <code>g</code> and <code>G</code>.</li>
+<li>Press <code>?</code> to show keyboard shortcuts. Press <code>?</code> or Escape to close help.</li>
+<li>Move with the arrows or <code>j</code> and <code>k</code>. Jump to the first or last row with
+  <code>g</code> and <code>G</code> or Home and End.</li>
 <li>Press <code>/</code> to filter by repository or branch. Enter applies the filter;
   Escape clears it. <code>d</code> toggles dirty repositories and <code>s</code> changes sort.</li>
 <li>Press <code>r</code> to scan now. The next scan starts 10 seconds after the previous
-  scan completes. Change this with <code>--refresh 5</code> for five seconds.</li>
-<li>Press Enter on a selected repository to focus Lazygit in tmux.</li>
-<li>Press <code>q</code> to quit. Use a terminal at least 44 columns by 9 rows.</li>
+  scan completes. Set <code>--tui --refresh 5</code> for five seconds (range: 1–3600).</li>
+<li>Press <code>y</code> to copy the selected checkout's absolute path. This uses
+  <code>wl-copy</code> on Wayland or <code>xclip</code> on X11.</li>
+<li>Press <code>t</code> to open a project shell or Enter to open Lazygit in tmux.</li>
+<li>Press <code>q</code> or Ctrl+C to quit. While typing a filter, shortcuts like <code>q</code>
+  are search text. Ctrl+C still quits.</li>
 </ul>
+<p>The top line shows matching and total checkouts. The next line counts
+<strong>repositories</strong> in the filtered list. A checkout with untracked files is
+dirty. A diverged branch counts as both ahead and behind. A missing upstream
+counts toward neither. Narrow windows abbreviate ahead and behind as <code>+</code>
+and <code>-</code>. The numbers in each row count files and commits.</p>
+<p><code>T</code> marks a live tmux session rooted at that checkout. <code>TL</code> means the
+session also has a running Lazygit pane at the same path. Markers update
+with each scan. The dashboard keeps the selected path through sorting and
+refreshes, including when a failed checkout returns on the next scan.</p>
 <h3 id="opening-a-project">Opening a project<a class="headerlink" href="#opening-a-project" title="Permanent link">&para;</a></h3>
-<p>Put <code>tmux</code> and <code>lazygit</code> on <code>PATH</code>. BloodFlow finds a session by its working
-directory. If one exists, Enter focuses a running Lazygit pane for that root
-or adds a Lazygit window. Other windows and processes stay intact.</p>
-<p>For a new project, BloodFlow creates a session with <code>terminal</code> and <code>lazygit</code>
-windows rooted at the checkout, with Lazygit focused. The session name comes
-from the folder name, with a numeric suffix if the name is taken.</p>
+<p>Put <code>tmux</code> on <code>PATH</code> for both project actions. BloodFlow finds sessions
+by their full working directory. A new session gets a <code>terminal</code> window.
+The session name comes from the folder name, with a numeric suffix for
+collisions.</p>
+<ul>
+<li><code>t</code> focuses a shell at the checkout root. If no suitable shell is
+  available, it opens a new terminal window and leaves busy panes running.</li>
+<li>Enter also requires <code>lazygit</code> on <code>PATH</code>. It focuses the existing Lazygit
+  pane at the checkout root or adds a <code>lazygit</code> window there.</li>
+</ul>
 <p>From inside tmux, switch back to the dashboard session with the tmux
 session picker (default: prefix then <code>s</code>). From outside tmux, detach
 (default: prefix then <code>d</code>) to return to the dashboard.</p>
@@ -683,8 +762,42 @@ branches. <code>--sort activity</code> puts the latest commits first.</p>
 <p><code>--json</code> emits an array with <code>name</code>, <code>path</code>, <code>branch</code>, <code>changed</code>, <code>untracked</code>,
 <code>ahead</code>, <code>behind</code> and <code>last_commit</code> (Unix seconds). Unknown counts and missing
 commit times are <code>null</code>. Detached branches display as <code>@</code> plus a short hash.
-Diagnostics go to stderr. Exit codes: <code>0</code> success, <code>1</code> incomplete scan or I/O
-failure, <code>2</code> invalid arguments or no interactive terminal for <code>--tui</code>.</p>
+One-shot scan diagnostics go to stderr. If one checkout fails, stdout still
+contains the successful rows. <code>--doctor</code> writes its report to stdout.</p>
+<ul>
+<li><code>0</code>: success, including an empty result or optional tool warnings.</li>
+<li><code>1</code>: incomplete scan, failed required diagnostic or output error.</li>
+<li><code>2</code>: invalid arguments or a non-interactive terminal for <code>--tui</code>.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<p>Start with <code>bloodflow --doctor</code> in the same shell you use for the scan.
+If the option is unknown, check <code>command -v bloodflow</code> and
+<code>bloodflow --help</code>. A local build and an older installed package can
+coexist. Use <code>./bloodflow</code> to run the build in the current directory.</p>
+<ul>
+<li><strong><code>FAIL git</code></strong>: run <code>git --version</code>. Install Git or correct <code>PATH</code> if
+  the command is missing or fails. Scanning requires a working Git.</li>
+<li><strong><code>FAIL default root</code></strong>: check <code>BLOODFLOW_ROOT</code> and directory
+  permissions. Pass an explicit directory or run <code>unset BLOODFLOW_ROOT</code>
+  to scan the current directory.</li>
+<li><strong>Missing repositories</strong>: clear search with Escape, check <code>d</code> and
+  <code>--stale</code>, and retry with the checkout itself as the root. Press <code>r</code>
+  after restoring a moved or temporarily unavailable checkout.</li>
+<li><strong>Scan errors or timeouts</strong>: run <code>bloodflow --jobs 1 --json ~/work</code>
+  with your own root to see every diagnostic on stderr. For a trusted
+  checkout, run <code>git --no-optional-locks -C ~/work/project status</code> to
+  investigate a failed <code>git status</code>. Check the mount and permissions.
+  A timeout applies to each Git command even with one worker.</li>
+<li><strong><code>--tui requires an interactive terminal</code></strong>: run the dashboard directly
+  in a terminal with input and output attached. Use <code>--json</code> in a pipe.
+  If the resize notice appears, enlarge the window or press <code>q</code>.</li>
+<li><strong>Project actions fail</strong>: check <code>tmux -V</code> for <code>t</code> and Enter, and
+  <code>lazygit --version</code> for Enter. With a running server, <code>tmux ls</code> shows
+  sessions. Detach from a project to return to a standalone dashboard.</li>
+<li><strong><code>No clipboard</code></strong>: check <code>WAYLAND_DISPLAY</code> and <code>wl-copy</code> on Wayland,
+  or <code>DISPLAY</code> and <code>xclip</code> on X11. Run <code>--doctor</code> inside the same tmux
+  session if copying fails only there.</li>
+</ul>
 <h2 id="scope-and-safety">Scope and safety<a class="headerlink" href="#scope-and-safety" title="Permanent link">&para;</a></h2>
 <p>Use trusted local roots: Git can invoke filters configured for a repository.
 BloodFlow disables optional Git locks, hooks, filesystem monitors and lazy
@@ -693,14 +806,36 @@ separately. It recognizes <code>.git</code> files and directories, skips bare re
 does not follow directory symlinks during traversal.</p>
 <p>Default exclusions are <code>.git</code>, <code>.cache</code>, <code>.venv</code>, <code>node_modules</code>, <code>target</code>,
 <code>vendor</code> and <code>__pycache__</code>. Repeat <code>--exclude NAME</code> to skip more directory
-names. Use <code>--jobs 1</code> through <code>--jobs 32</code> to control concurrency (default 4).
-Git calls time out after 10 seconds each. The dashboard waits for a scan
-to finish before handling more keys.</p>
+names. Use <code>--jobs 1</code> through <code>--jobs 32</code> to control concurrency (default 4).</p>
+<h2 id="known-limitations">Known limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Discovery starts at each root and searches downward.</strong> Pass a checkout
+  or a directory containing checkouts. Starting in a subdirectory will
+  miss its parent repository. Explicit symlink roots resolve to their
+  targets, and overlapping roots produce one row per resolved checkout.</li>
+<li><strong>Checkout paths must be valid UTF-8.</strong> A non-UTF-8 root or directory
+  produces a scan error. Ordinary files with such names still count in
+  Git status. Terminal output replaces control characters with <code>?</code>. JSON
+  and <code>y</code> preserve the original path, but tmux actions require a path
+  without carriage returns or line feeds.</li>
+<li><strong>Upstream counts reflect local refs.</strong> Fetch separately when you need
+  fresh remote information. A dashboard refresh only reads local state.</li>
+<li><strong>Scans can delay keyboard input.</strong> The dashboard waits for each scan
+  to finish. The ten-second timeout applies separately to <code>git status</code>
+  and <code>git log</code>. The dashboard shows the first scan error and a count.
+  A normal quit returns <code>0</code> even after scan errors. Use a one-shot scan
+  for all diagnostics and an exit code suitable for automation.</li>
+<li><strong>Session markers cover the current tmux server.</strong> A missing or slow
+  server leaves the markers blank. <code>--doctor</code> checks for optional tools
+  on <code>PATH</code>; it does not attach a client or write to the clipboard.</li>
+</ul>
 <h2 id="verify">Verify<a class="headerlink" href="#verify" title="Permanent link">&para;</a></h2>
 <p>With Python 3.11+, npm, tmux and Lazygit, run <code>npm ci</code> to install the Git hook
 and <code>npm test</code> to run Blood checks, build, and exercise the CLI and
-dashboard in temporary repositories. Run <code>npm run benchmark</code> to compare
-one and four workers on 100 repositories.</p>
+dashboard in temporary repositories. <code>npm run benchmark</code> compares one
+and four workers on 100 repositories. <code>npm run benchmark:scale</code> goes up
+to 1,000. <code>npm run benchmark:refresh</code> measures one dashboard over 100
+refreshes.</p>
 <p>The application is written in Blood. Python drives the external tests and
 benchmark; Node handles contributor tooling.</p>
 
@@ -743,13 +878,13 @@ benchmark; Node handles contributor tooling.</p>
         
         
           
-          <a href="./packaging/" class="md-footer__link md-footer__link--next" aria-label="Next: Arch packages">
+          <a href="./packaging/" class="md-footer__link md-footer__link--next" aria-label="Next: Arch and Omarchy packages">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Arch packages
+                Arch and Omarchy packages
               </div>
             </div>
             <div class="md-footer__button md-icon">

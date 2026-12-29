@@ -281,7 +281,7 @@
   <span class="md-ellipsis">
     
   
-  Arch packages
+  Arch and Omarchy packages
 
     
   </span>
@@ -885,8 +885,10 @@ Check manifests and scripts before changing a workflow.</p>
 <li>Use Python 3.11+ for pseudo-terminal tests. Node and npm manage
   Commitlint and Husky. No credentials are needed to scan local projects.</li>
 <li><code>BLOODFLOW_ROOT</code> optionally supplies a default scan directory.</li>
-<li>Project launching and its integration test require tmux and Lazygit
-  on PATH. Inside tmux, switch clients instead of nesting sessions.</li>
+<li>Use tmux for project terminals. Enter and the integration suite also
+  require Lazygit. Inside tmux, switch clients instead of nesting sessions.</li>
+<li>Path copying uses wl-copy or xclip. Test with isolated stand-ins so
+  dashboard tests leave the user's clipboard intact.</li>
 </ul>
 <h2 id="repository-overview">Repository Overview<a class="headerlink" href="#repository-overview" title="Permanent link">&para;</a></h2>
 <ul>
@@ -900,16 +902,18 @@ Check manifests and scripts before changing a workflow.</p>
 <li><code>.github/workflows/ci.yml</code>: Arch package and application checks.</li>
 <li><code>.github/workflows/pages.yml</code>: documentation and pacman hosting.</li>
 <li><code>.github/workflows/release.yml</code>: stable release signing and uploads.</li>
+<li><code>.github/workflows/verify.yml</code>: read-only release and pacman checks.</li>
 <li><code>.gitignore</code>: dependency directories, caches and local executable.</li>
 <li><code>.husky/commit-msg</code>: invoke Commitlint on the proposed message.</li>
-<li><code>.versionrc.cjs</code>: release section mappings and hidden types.</li>
+<li><code>.versionrc.cjs</code>: npm and Blood version updates and changelog sections.</li>
 <li><code>AGENTS.md</code>: repository instructions.</li>
+<li><code>CHANGELOG.md</code>: generated release notes, owned by release tooling.</li>
 <li><code>LICENSE</code>: GNU GPL version 3 text.</li>
 <li><code>README.md</code>: setup, keyboard controls and CLI reference.</li>
 <li><code>commitlint.config.cjs</code>: Conventional Commits preset.</li>
 <li><code>docs/AGENTS.md</code>: link to this file.</li>
 <li><code>docs/README.md</code>: link to the project guide.</li>
-<li><code>docs/packaging.md</code>: Arch installation and release operations.</li>
+<li><code>docs/packaging.md</code>: Arch and Omarchy installation, release operations.</li>
 <li><code>docs/testing.md</code>: trial method, observations and benchmark results.</li>
 <li><code>package-lock.json</code>: npm dependency lock.</li>
 <li><code>package.json</code>: contributor scripts and dependencies.</li>
@@ -917,12 +921,13 @@ Check manifests and scripts before changing a workflow.</p>
 <li><code>packaging/arch/Dockerfile</code>: Arch test and build environment.</li>
 <li><code>packaging/arch/build.sh</code>: archives, recipes, packages and databases.</li>
 <li><code>packaging/arch/sign.sh</code>: sign packages, databases and checksums.</li>
-<li><code>packaging/arch/test.sh</code>: disposable pacman lifecycle checks.</li>
+<li><code>packaging/arch/test.sh</code>: offline pacman install, upgrade and removal.</li>
 <li><code>packaging/arch/validate.sh</code>: build and test with a temporary key.</li>
 <li><code>packaging/aur/bloodflow-bin/PKGBUILD.in</code>: binary recipe template.</li>
 <li><code>packaging/aur/bloodflow/PKGBUILD.in</code>: source recipe template.</li>
 <li><code>packaging/bloodflow.asc</code>: public release verification key.</li>
-<li><code>packaging/release.sh</code>: select stable releases and verify assets.</li>
+<li><code>packaging/release.sh</code>: select and download signed stable releases.</li>
+<li><code>packaging/verify.sh</code>: verify signatures, metadata and hosted packages.</li>
 <li><code>site/</code>: generated Zensical output, summarized here as one directory.</li>
 <li><code>src/cli.blood</code>: options, filtering, sorting and tabular output.</li>
 <li><code>src/cli_tests.blood</code>: CLI behavior and display checks.</li>
@@ -935,6 +940,7 @@ Check manifests and scripts before changing a workflow.</p>
 <li><code>src/terminal.blood</code>: terminal lifecycle, refresh and tmux project launch.</li>
 <li><code>tests/benchmark.py</code>: Linux speed and memory measurements.</li>
 <li><code>tests/integration.py</code>: temporary Git fixtures and pseudo-terminal tests.</li>
+<li><code>todo.txt</code>: user-managed tasks, off limits to agents.</li>
 <li><code>workspace.blood</code>: compiler pin and package location.</li>
 <li><code>zensical.toml</code>: documentation site settings and navigation.</li>
 </ul>
@@ -942,8 +948,10 @@ Check manifests and scripts before changing a workflow.</p>
 <ul>
 <li>Parse options once. Discover working trees and run bounded read-only
   Git commands. Collect errors separately from successful results.</li>
+<li>Preserve raw path bytes until UTF-8 validation. Never use replacement
+  characters to select a checkout.</li>
 <li>Both interfaces use the same filtering and sorting. Restore terminal
-  settings before starting a child or returning to the shell.</li>
+  settings before handing control to tmux or returning to the shell.</li>
 </ul>
 <h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
 <ul>
@@ -953,7 +961,10 @@ Check manifests and scripts before changing a workflow.</p>
 <li><code>git log --oneline --decorate -5</code>: inspect recent commit history.</li>
 <li><code>blood build bloodflow.main -o ./bloodflow</code>: build from the workspace root.</li>
 <li><code>./bloodflow --json .</code>: inspect the current checkout.</li>
+<li><code>./bloodflow --version</code>: check the version embedded in the executable.</li>
 <li><code>npm run benchmark</code>: compare sequential and four-worker scans.</li>
+<li><code>npm run benchmark:scale</code>: check 100, 250, 500 and 1,000 repositories.</li>
+<li><code>npm run benchmark:refresh</code>: monitor 100 refreshes of 100 repositories.</li>
 </ul>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h2>
 <ul>
@@ -969,11 +980,18 @@ Check manifests and scripts before changing a workflow.</p>
 </ul>
 <h2 id="ci-and-release">CI and Release<a class="headerlink" href="#ci-and-release" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Run <code>bash packaging/arch/validate.sh "$(mktemp -d)/out"</code> with Docker
-  and GnuPG. Keep signing secrets out of builds and pull requests.</li>
+<li>Run <code>bash packaging/arch/validate.sh "$(mktemp -d)/out"</code> with Docker,
+  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
+  patch bump in a temporary copy and upgrades both signed packages.
+  Keep signing secrets out of builds and pull requests.</li>
+<li>Leave version changes to <code>commit-and-tag-version</code> at the release cut.
+  Preview with <code>npx commit-and-tag-version --dry-run</code>. Check npm, the
+  Blood manifest and the CLI version with <code>node .versionrc.cjs</code>.</li>
 <li>Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when <code>PUBLISH_PAGES=true</code>. See
   <code>docs/packaging.md</code> for AUR activation and release recovery.</li>
+<li>Verify published packages runs after Pages and before optional AUR
+  publication. Rerun it independently for a read-only check.</li>
 <li>Use Conventional Commits for every authored commit, including
   documentation: <code>type(scope): subject</code>. Omit the scope when it
   would merely repeat the subject.</li>
@@ -1028,7 +1046,8 @@ Check manifests and scripts before changing a workflow.</p>
 <h2 id="dependencies-and-services">Dependencies and Services<a class="headerlink" href="#dependencies-and-services" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Use the pinned Blood terminal package and local Git commands.</li>
-<li>Keep scanning offline. Only launch external programs on a user action.</li>
+<li>Keep scanning offline. Only the dashboard queries tmux for live panes,
+  once per refresh. Open windows and write the clipboard only on demand.</li>
 </ul>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <ul>

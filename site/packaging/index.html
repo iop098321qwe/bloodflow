@@ -29,7 +29,7 @@
     
     
       
-        <title>Arch packages - BloodFlow</title>
+        <title>Arch and Omarchy packages - BloodFlow</title>
       
     
     
@@ -120,7 +120,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Arch packages
+              Arch and Omarchy packages
             
           </span>
         </div>
@@ -292,7 +292,7 @@
   <span class="md-ellipsis">
     
   
-  Arch packages
+  Arch and Omarchy packages
 
     
   </span>
@@ -309,7 +309,7 @@
   <span class="md-ellipsis">
     
   
-  Arch packages
+  Arch and Omarchy packages
 
     
   </span>
@@ -346,13 +346,63 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#enable-automatic-updates" class="md-nav__link">
+  <a href="#enable-the-pacman-repository" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Enable automatic updates
+        Enable the pacman repository
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Enable the pacman repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#omarchy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Omarchy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#standard-arch-linux" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Standard Arch Linux
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#troubleshooting-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Troubleshooting installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -372,6 +422,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Maintainer checklist
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verify-a-published-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Verify a published release
       </span>
     </span>
   </a>
@@ -501,13 +562,63 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#enable-automatic-updates" class="md-nav__link">
+  <a href="#enable-the-pacman-repository" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Enable automatic updates
+        Enable the pacman repository
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Enable the pacman repository">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#omarchy" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Omarchy
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#standard-arch-linux" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Standard Arch Linux
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#troubleshooting-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Troubleshooting installation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -527,6 +638,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Maintainer checklist
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verify-a-published-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Verify a published release
       </span>
     </span>
   </a>
@@ -572,12 +694,11 @@
   
 
 
-<h1 id="arch-linux-packages">Arch Linux packages<a class="headerlink" href="#arch-linux-packages" title="Permanent link">&para;</a></h1>
-<p>These instructions apply after the first signed <code>v0.0.1</code> release. Both
-x86_64 packages install <code>/usr/bin/bloodflow</code>. Choose one. The <code>bloodflow</code>
+<h1 id="arch-linux-and-omarchy-packages">Arch Linux and Omarchy packages<a class="headerlink" href="#arch-linux-and-omarchy-packages" title="Permanent link">&para;</a></h1>
+<p>Both x86_64 packages install <code>/usr/bin/bloodflow</code>. Choose one. The <code>bloodflow</code>
 recipe builds from source with the pinned Blood compiler; <code>bloodflow-bin</code>
 uses the prebuilt archive. Pacman installs a compiled package in either case.
-Install <code>tmux</code> and <code>lazygit</code> for the dashboard's Enter shortcut.</p>
+Git is a dependency. The dashboard can scan without tmux or Lazygit.</p>
 <h2 id="trust-the-signing-key">Trust the signing key<a class="headerlink" href="#trust-the-signing-key" title="Permanent link">&para;</a></h2>
 <p>Download the public key and compare the primary fingerprint with a copy
 confirmed independently with the maintainer. Stop if they differ.</p>
@@ -589,24 +710,79 @@ Once verified, authorize this key to sign packages on your system:</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>sudo<span class="w"> </span>pacman-key<span class="w"> </span>--add<span class="w"> </span>bloodflow.asc
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudo<span class="w"> </span>pacman-key<span class="w"> </span>--lsign-key<span class="w"> </span>70FF8B8678131B53CA91A36031009B52802830BF
 </span></code></pre></div>
-<h2 id="enable-automatic-updates">Enable automatic updates<a class="headerlink" href="#enable-automatic-updates" title="Permanent link">&para;</a></h2>
-<p>Append this section to <code>/etc/pacman.conf</code>, leaving <code>$arch</code> literal:</p>
+<h2 id="enable-the-pacman-repository">Enable the pacman repository<a class="headerlink" href="#enable-the-pacman-repository" title="Permanent link">&para;</a></h2>
+<p>After verifying and signing the key, use <code>sudoedit /etc/pacman.conf</code> to
+append this section once. Keep <code>$arch</code> literal and require both package
+and database signatures.</p>
 <div class="language-ini highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[bloodflow]</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="na">SigLevel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">Required DatabaseRequired</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="na">Server</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">https://iop098321qwe.github.io/bloodflow/arch/$arch</span>
 </span></code></pre></div>
-<p>Run <code>sudo pacman -Syu bloodflow</code> or <code>sudo pacman -Syu bloodflow-bin</code>.
-Normal <code>sudo pacman -Syu</code> upgrades include BloodFlow. To uninstall, use
-<code>sudo pacman -R bloodflow</code> (or <code>bloodflow-bin</code>) and remove the section.</p>
+<p>Continue with the commands for your system.</p>
+<h3 id="omarchy">Omarchy<a class="headerlink" href="#omarchy" title="Permanent link">&para;</a></h3>
+<p>Run the full Omarchy update so pacman learns about the new repository.
+Save your work and follow any restart instructions before continuing.
+Omarchy's pacman hook blocks direct system upgrades. <code>omarchy update</code>
+also handles snapshots, keyrings and migrations.</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>omarchy<span class="w"> </span>update
+</span></code></pre></div>
+<p>Confirm both packages resolve from <code>bloodflow</code>, then install one:</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pacman<span class="w"> </span>-Si<span class="w"> </span>bloodflow/bloodflow<span class="w"> </span>bloodflow/bloodflow-bin
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>omarchy<span class="w"> </span>pkg<span class="w"> </span>add<span class="w"> </span>bloodflow-bin
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>pacman<span class="w"> </span>-Q<span class="w"> </span>bloodflow-bin
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>bloodflow<span class="w"> </span>--help
+</span></code></pre></div>
+<p>For the source-built package, substitute <code>bloodflow</code> in the install and
+version checks. For project terminals, Lazygit and Wayland path copying:</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>omarchy<span class="w"> </span>pkg<span class="w"> </span>add<span class="w"> </span>tmux<span class="w"> </span>lazygit<span class="w"> </span>wl-clipboard
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>bloodflow<span class="w"> </span>--tui<span class="w"> </span>~/Documents/github_repositories
+</span></code></pre></div>
+<p>Pass your own project directory if it differs. Use <code>omarchy update</code> for
+future upgrades. To uninstall, run <code>omarchy pkg drop bloodflow-bin</code> or
+<code>omarchy pkg drop bloodflow</code>, then remove the <code>[bloodflow]</code> section if
+you no longer use the repository.</p>
+<h3 id="standard-arch-linux">Standard Arch Linux<a class="headerlink" href="#standard-arch-linux" title="Permanent link">&para;</a></h3>
+<p>Run <code>sudo pacman -Syu bloodflow-bin</code> or <code>sudo pacman -Syu bloodflow</code>.
+Normal <code>sudo pacman -Syu</code> upgrades include BloodFlow. Optional tools are
+<code>tmux</code>, <code>lazygit</code>, and either <code>wl-clipboard</code> on Wayland or <code>xclip</code> on X11.
+To uninstall, use <code>sudo pacman -R bloodflow-bin</code> or <code>sudo pacman -R bloodflow</code>,
+then remove the <code>[bloodflow]</code> section if it is no longer needed.</p>
+<h3 id="check-the-installation">Check the installation<a class="headerlink" href="#check-the-installation" title="Permanent link">&para;</a></h3>
+<p>Run <code>bloodflow --help</code> to see which options the installed release supports.
+Starting with 0.0.2, <code>bloodflow --version</code> prints the executable version and
+<code>bloodflow --doctor</code> checks required and optional tools. For 0.0.1, use
+<code>pacman -Q</code> with the installed package name to see the version.</p>
+<h3 id="troubleshooting-installation">Troubleshooting installation<a class="headerlink" href="#troubleshooting-installation" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Repository or target missing:</strong> run
+  <code>pacman-conf --repo bloodflow SigLevel Server</code>. Look for required
+  package and database signatures and the URL
+  ending in <code>/arch/x86_64</code>. Check the section name and literal <code>$arch</code>, then
+  run the full update for your system and retry <code>pacman -Si bloodflow-bin</code>.</li>
+<li><strong>Unknown signing key or invalid signature:</strong> stop the installation.
+  Confirm the system clock and compare the primary fingerprint again.
+  For a renewed signing key, repeat the trust steps with the verified
+  public key. Keep signature checking enabled. If verification still
+  fails, report the package version and exact error to the maintainer.</li>
+<li><strong>Omarchy blocks the transaction:</strong> use <code>omarchy update</code> for system
+  upgrades. Once it finishes, <code>omarchy pkg add</code> can install a missing
+  package from the configured repository.</li>
+<li><strong>Package conflict:</strong> both variants own <code>/usr/bin/bloodflow</code>. Check
+  <code>pacman -Qo /usr/bin/bloodflow</code> and remove the existing variant before
+  switching. Use <code>command -v bloodflow</code> to check for a local copy earlier
+  on <code>PATH</code>.</li>
+</ul>
 <h2 id="install-a-single-release">Install a single release<a class="headerlink" href="#install-a-single-release" title="Permanent link">&para;</a></h2>
 <p>After trusting the key, download the package and its detached signature
 from <a href="https://github.com/iop098321qwe/bloodflow/releases">GitHub Releases</a>.
-For example:</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">url</span><span class="o">=</span>https://github.com/iop098321qwe/bloodflow/releases/download/v0.0.1
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">pkg</span><span class="o">=</span>bloodflow-bin-0.0.1-1-x86_64.pkg.tar.zst
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>curl<span class="w"> </span>-fLO<span class="w"> </span><span class="s2">"</span><span class="nv">$url</span><span class="s2">/</span><span class="nv">$pkg</span><span class="s2">"</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>curl<span class="w"> </span>-fLO<span class="w"> </span><span class="s2">"</span><span class="nv">$url</span><span class="s2">/</span><span class="nv">$pkg</span><span class="s2">.sig"</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>sudo<span class="w"> </span>pacman-key<span class="w"> </span>--verify<span class="w"> </span><span class="s2">"</span><span class="nv">$pkg</span><span class="s2">.sig"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$pkg</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>pacman<span class="w"> </span>-U<span class="w"> </span><span class="s2">"./</span><span class="nv">$pkg</span><span class="s2">"</span>
+The example below uses the first signed release. Set <code>version</code> to the
+published version you want. For automatic updates, use the repository above.</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">version</span><span class="o">=</span><span class="m">0</span>.0.1
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">url</span><span class="o">=</span>https://github.com/iop098321qwe/bloodflow/releases/download/v<span class="nv">$version</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nv">pkg</span><span class="o">=</span>bloodflow-bin-<span class="nv">$version</span>-1-x86_64.pkg.tar.zst
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>curl<span class="w"> </span>-fLO<span class="w"> </span><span class="s2">"</span><span class="nv">$url</span><span class="s2">/</span><span class="nv">$pkg</span><span class="s2">"</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>curl<span class="w"> </span>-fLO<span class="w"> </span><span class="s2">"</span><span class="nv">$url</span><span class="s2">/</span><span class="nv">$pkg</span><span class="s2">.sig"</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>sudo<span class="w"> </span>pacman-key<span class="w"> </span>--verify<span class="w"> </span><span class="s2">"</span><span class="nv">$pkg</span><span class="s2">.sig"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$pkg</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>sudo<span class="w"> </span>pacman<span class="w"> </span>-U<span class="w"> </span><span class="s2">"./</span><span class="nv">$pkg</span><span class="s2">"</span>
 </span></code></pre></div>
 <p>For the standalone Linux archive, download <code>SHA256SUMS</code>, <code>SHA256SUMS.sig</code>
 and the archive. Verify the manifest with
@@ -615,28 +791,61 @@ and the archive. Verify the manifest with
 is listed as OK before extracting it.</p>
 <h2 id="maintainer-checklist">Maintainer checklist<a class="headerlink" href="#maintainer-checklist" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Match <code>src/package.blood</code>, <code>package.json</code> and <code>package-lock.json</code> to
-   the release version. Test with Docker, Bash and GnuPG from the root:
-   <code>bash packaging/arch/validate.sh "$(mktemp -d)/out" v0.0.1</code>.
-   The output is unsigned. CI uses a temporary key in an isolated Arch
-   container for installation, simulated upgrade and removal checks.</li>
-<li>Merge to <code>main</code>, then publish a stable GitHub release tagged <code>vX.Y.Z</code>
-   at the reviewed commit. Leave release assets mutable until upload.
-   Drafts, prereleases and older versions cannot trigger publication.</li>
-<li>Review the build artifact and approve <code>release-signing</code>. The workflow
+<li>Keep the last released version in the checkout until the release cut.
+   Preview with <code>npx commit-and-tag-version --dry-run</code>. Check that the
+   proposed version matches the release branch. The tool updates
+   <code>package.json</code>, both root versions in <code>package-lock.json</code>,
+   <code>src/package.blood</code> and the <code>VERSION</code> constant in <code>src/cli.blood</code>.
+   Use <code>node .versionrc.cjs</code> to check that all five values agree.</li>
+</ol>
+<p>Test with Node.js 22.12+, npm, Docker, Bash, curl and GnuPG from the root:
+   <code>bash packaging/arch/validate.sh "$(mktemp -d)/out"</code>. When the checkout
+   still matches the upgrade baseline, this rehearses a patch bump in a
+   temporary copy without creating a release commit or tag.
+   CI downloads both signed <code>v0.0.1</code> packages and verifies them against
+   <code>packaging/bloodflow.asc</code>. A network-isolated Arch container upgrades
+   each to the candidate, checks the version and scan results, removes it
+   and tests a fresh installation. The candidate uses a disposable signing
+   key for these checks. The build output remains unsigned.
+2. Merge the reviewed release branch into <code>main</code>. Run the release tool
+   on <code>main</code> to generate the version changes, changelog, commit and tag.
+   Check the preview before confirming the cut. Tagged builds require
+   the committed versions to match the tag. Publish the stable GitHub
+   release at <code>vX.Y.Z</code>. Leave release assets mutable until upload.
+   Drafts, prereleases and older versions cannot trigger publication.
+3. Review the build artifact and approve <code>release-signing</code>. The workflow
    uploads both archives, packages, databases, recipes, public key and
    checksums. The manifest signature uploads last. Retry an incomplete
    upload by running Publish stable packages on that tag. A completed
-   version requires a new release for corrections.</li>
-<li>With <code>PUBLISH_PAGES=true</code>, Pages deploys the docs and highest completed
-   signed version together. To retry deployment run the Pages workflow on
-   <code>main</code>. Check the published database and signature with pacman.</li>
-<li>Back up the certification key and revocation certificate offline.
+   version requires a new release for corrections.
+4. With <code>PUBLISH_PAGES=true</code>, Pages deploys the docs and highest completed
+   signed version together. Verify published packages checks the release
+   and deployed files before optional AUR publication. See below for retries.
+5. Back up the certification key and revocation certificate offline.
    Renew the signing subkey before 2028-12-27. Update <code>packaging/bloodflow.asc</code>
    and the <code>RELEASE_GPG_SUBKEY</code> environment secret with the public key
    and armored secret signing subkey respectively. Never upload the
-   private certification key. Redistribute the renewed public key to users.</li>
-</ol>
+    private certification key. Redistribute the renewed public key to users.</p>
+<h2 id="verify-a-published-release">Verify a published release<a class="headerlink" href="#verify-a-published-release" title="Permanent link">&para;</a></h2>
+<p>After upload, the read-only <strong>Verify published packages</strong> workflow checks
+the requested tag against the highest stable release. It downloads the
+release again, verifies the manifest with the public key in the checkout,
+checks all 16 entries and validates the four package and index signatures.
+Both pacman indexes must refer to the expected package names, versions,
+filenames and checksums. The recipes must match the signed archives.</p>
+<p>With <code>PUBLISH_PAGES=true</code> it also compares the hosted key, packages,
+indexes and signatures byte for byte. It retries briefly while Pages
+updates. If the repository is stale, rerun the Pages workflow on <code>main</code>,
+then rerun <strong>Verify published packages</strong> with the expected tag. Verification
+requires no signing secrets and does not upload files.</p>
+<p>To repeat the checks locally, use a trusted checkout and an authenticated
+GitHub CLI. The following command keeps the verified files in a new
+directory. Replace <code>latest</code> with the expected <code>vX.Y.Z</code> to check a specific
+deployment. Omit the final URL to check GitHub Releases alone.</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">assets</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>bash<span class="w"> </span>packaging/release.sh<span class="w"> </span>verify<span class="w"> </span>latest<span class="w"> </span><span class="s2">"</span><span class="nv">$assets</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>https://iop098321qwe.github.io/bloodflow
+</span></code></pre></div>
 <h2 id="future-aur-publication">Future AUR publication<a class="headerlink" href="#future-aur-publication" title="Permanent link">&para;</a></h2>
 <p>Leave <code>AUR_PUBLISH_ENABLED=false</code> until registration is available. Check
 the current AUR submission rules and ownership of both names. Register
