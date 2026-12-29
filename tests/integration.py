@@ -1,6 +1,7 @@
 """Black-box checks against disposable Git worktrees. Run after building."""
 
 import json
+import contextlib
 import os
 from pathlib import Path
 import pty
@@ -67,6 +68,17 @@ def conflicted_checkout(path):
     raise AssertionError("expected merge conflict")
 
 
+@contextlib.contextmanager
+def terminal(rows=16, columns=90):
+    master, slave = pty.openpty()
+    try:
+        termios.tcsetwinsize(slave, (rows, columns))
+        yield master, slave
+    finally:
+        os.close(slave)
+        os.close(master)
+
+
 class Scanner(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -83,6 +95,47 @@ class Scanner(unittest.TestCase):
 
     def rows(self, *args, **env):
         return json.loads(self.cli("--json", *args, **env).stdout)
+
+    def one_shot(self, *args, tty_in=True, tty_out=True, status=0):
+        # Capture on a live PTY while the process writes, even for long tables.
+        with terminal() as (master, slave):
+            before = termios.tcgetattr(slave)
+            with tempfile.TemporaryFile() as errors, tempfile.TemporaryFile() as out:
+                with subprocess.Popen(
+                    [BIN, *args], cwd=self.root, env=ENV,
+                    stdin=slave if tty_in else subprocess.DEVNULL,
+                    stdout=slave if tty_out else out, stderr=errors,
+                ) as proc:
+                    data = bytearray()
+                    deadline = time.monotonic() + 5
+                    try:
+                        while proc.poll() is None:
+                            if time.monotonic() >= deadline:
+                                self.fail(f"one-shot command hung: {args}")
+                            if select.select([master], [], [], 0.02)[0]:
+                                data.extend(os.read(master, 65536))
+                        while select.select([master], [], [], 0)[0]:
+                            data.extend(os.read(master, 65536))
+                    finally:
+                        if proc.poll() is None:
+                            proc.kill()
+                    self.assertEqual(termios.tcgetattr(slave), before)
+                    errors.seek(0)
+                    stderr = errors.read().decode()
+                    self.assertEqual(proc.returncode, status, stderr)
+                    out.seek(0)
+                    stdout = data.replace(b"\r\n", b"\n") if tty_out else out.read()
+                    self.assertNotIn(b"\x1b", stdout)
+                    return stdout.decode(), stderr
+
+    def test_one_shot_descriptor_combinations(self):
+        init(self.root / "example", commit=False)
+        expected = self.cli().stdout
+        for stdin in (False, True):
+            for stdout in (False, True):
+                with self.subTest(stdin=stdin, stdout=stdout):
+                    self.assertEqual(self.one_shot(tty_in=stdin, tty_out=stdout),
+                                     (expected, ""))
 
     def test_mixed_and_conflicted_checkouts_preserve_index(self):
         repos = [conflicted_checkout(self.root / "conflict"),
@@ -103,15 +156,7 @@ class Scanner(unittest.TestCase):
             f"example     main    0        0          -      -       never  {repo}\n"
         ))
         # The default stays a one-shot table even with interactive descriptors.
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
-        subprocess.run([BIN], cwd=self.root, env=ENV, stdin=slave, stdout=slave,
-                       stderr=slave, check=True, timeout=4)
-        table = b""
-        while select.select([master], [], [], 0)[0]:
-            table += os.read(master, 65536)
-        self.assertEqual(table.replace(b"\r\n", b"\n"), result.stdout.encode())
+        self.assertEqual(self.one_shot(), (result.stdout, ""))
         result = self.cli("--json", "--jobs", "32", ".", BLOODFLOW_ROOT="/missing")
         self.assertEqual(result.stderr, "")
         self.assertEqual(len(result.stdout.splitlines()), 1)
@@ -401,10 +446,7 @@ class Scanner(unittest.TestCase):
         env = {k: v for k, v in ENV.items() if not k.startswith("TMUX")}
         env.update(TERM="xterm-256color", HOME=str(self.root), TMUX_TMPDIR=str(self.root))
         env.update(overrides)
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
-        termios.tcsetwinsize(slave, (16, 90))
+        master, slave = self.enterContext(terminal())
         before = termios.tcgetattr(slave)
         proc = subprocess.Popen([BIN, "--tui", "--refresh", str(refresh), *args], env=env,
                                 cwd=self.root, stdin=slave, stdout=slave, stderr=slave)
