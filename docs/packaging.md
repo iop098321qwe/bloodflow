@@ -78,13 +78,39 @@ is listed as OK before extracting it.
    upload by running Publish stable packages on that tag. A completed
    version requires a new release for corrections.
 4. With `PUBLISH_PAGES=true`, Pages deploys the docs and highest completed
-   signed version together. To retry deployment run the Pages workflow on
-   `main`. Check the published database and signature with pacman.
+   signed version together. Verify published packages checks the release
+   and deployed files before optional AUR publication. See below for retries.
 5. Back up the certification key and revocation certificate offline.
    Renew the signing subkey before 2028-12-27. Update `packaging/bloodflow.asc`
    and the `RELEASE_GPG_SUBKEY` environment secret with the public key
    and armored secret signing subkey respectively. Never upload the
-   private certification key. Redistribute the renewed public key to users.
+    private certification key. Redistribute the renewed public key to users.
+
+## Verify a published release
+
+After upload, the read-only **Verify published packages** workflow checks
+the requested tag against the highest stable release. It downloads the
+release again, verifies the manifest with the public key in the checkout,
+checks all 16 entries and validates the four package and index signatures.
+Both pacman indexes must refer to the expected package names, versions,
+filenames and checksums. The recipes must match the signed archives.
+
+With `PUBLISH_PAGES=true` it also compares the hosted key, packages,
+indexes and signatures byte for byte. It retries briefly while Pages
+updates. If the repository is stale, rerun the Pages workflow on `main`,
+then rerun **Verify published packages** with the expected tag. Verification
+requires no signing secrets and does not upload files.
+
+To repeat the checks locally, use a trusted checkout and an authenticated
+GitHub CLI. The following command keeps the verified files in a new
+directory. Replace `latest` with the expected `vX.Y.Z` to check a specific
+deployment. Omit the final URL to check GitHub Releases alone.
+
+```sh
+assets=$(mktemp -d)
+bash packaging/release.sh verify latest "$assets" \
+  https://iop098321qwe.github.io/bloodflow
+```
 
 ## Future AUR publication
 
