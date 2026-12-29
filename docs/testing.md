@@ -27,18 +27,23 @@ adds the dashboard and tmux launcher.
 
 ## What to check
 
-1. Discovery: nested checkouts, overlapping roots, `.git` files, exclusions
-   and a symlink cycle.
+1. Discovery: nested checkouts, submodules, linked worktrees, overlapping
+   roots, exclusions, inaccessible paths and a symlink cycle.
 2. Git: staged renames, untracked files, detached and unborn branches,
-   local divergence and an unchanged index after a scan.
-3. CLI: table and JSON, stale and dirty filters, sorting, invalid options
-   and partial results when a path fails.
+   local divergence, a deleted upstream and an unchanged index after a
+   scan. A stalled Git child must exit after the ten-second deadline.
+3. CLI: check the default table with and without a terminal, JSON fields,
+   `--version`, `--doctor`, filters, sorting and partial results. Invalid
+   arguments return 2; failed output writes return 1.
 4. Performance: compare one and four workers on identical temporary
    repositories. The benchmark fails if results differ.
-5. Dashboard: a pseudo-terminal drives navigation, search, refresh and quit.
-   A private tmux server and an isolated Lazygit configuration exercise
-   attaching, switching clients, preserving shells and reusing panes. Tests
-   cover same-named projects, missing tmux and restoring terminal settings.
+5. Dashboard: a pseudo-terminal drives navigation, search, refresh, help,
+   resizing and interrupts. Check the selected checkout and statistics
+   after failures. Stand-ins for `wl-copy` and `xclip` capture the literal
+   path without changing the desktop clipboard.
+6. Project actions: a private tmux server and isolated Lazygit configuration
+   exercise attaching, switching clients, indicators, preserving busy panes
+   and cleaning up failed launches. Test `t` without Lazygit installed.
 
 For a hands-on trial, run `./bloodflow --tui --refresh 2 ~/work` on a trusted
 directory. In a second terminal, create an untracked file in a disposable
