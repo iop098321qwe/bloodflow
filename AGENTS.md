@@ -56,6 +56,7 @@ Check manifests and scripts before changing a workflow.
 - `AGENTS.md`: repository instructions.
 - `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
+- `PLAN.md`: proposed milestones and acceptance criteria through 1.0.0.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
