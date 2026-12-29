@@ -26,7 +26,7 @@ ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
 def git(path, *args, **env):
     return subprocess.run(
         ["git", "-C", path, *args], env=ENV | env, check=True,
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=15,
     ).stdout.strip()
 
 
@@ -37,8 +37,34 @@ def init(path, *, commit=True):
         (path / "file").write_text("initial\n")
         git(path, "add", "file")
         git(path, "commit", "-qm", "initial",
+            GIT_AUTHOR_DATE="2020-01-01T00:00:00Z",
             GIT_COMMITTER_DATE="2020-01-01T00:00:00Z")
     return path
+
+
+def mixed_checkout(path):
+    repo = init(path)
+    (repo / "file").write_text("unstaged\n")
+    (repo / "staged").touch()
+    git(repo, "add", "staged")
+    (repo / "untracked").touch()
+    return repo
+
+
+def conflicted_checkout(path):
+    repo = init(path)
+    git(repo, "branch", "other")
+    for branch in ("other", "main"):
+        git(repo, "switch", "-q", branch)
+        (repo / "file").write_text(branch + "\n")
+        git(repo, "commit", "-qam", branch)
+    try:
+        git(repo, "merge", "other")
+    except subprocess.CalledProcessError as err:
+        if err.returncode != 1 or git(repo, "status", "--short") != "UU file":
+            raise
+        return repo
+    raise AssertionError("expected merge conflict")
 
 
 class Scanner(unittest.TestCase):
@@ -57,6 +83,16 @@ class Scanner(unittest.TestCase):
 
     def rows(self, *args, **env):
         return json.loads(self.cli("--json", *args, **env).stdout)
+
+    def test_mixed_and_conflicted_checkouts_preserve_index(self):
+        repos = [conflicted_checkout(self.root / "conflict"),
+                 mixed_checkout(self.root / "mixed")]
+        indexes = [repo / ".git/index" for repo in repos]
+        before = [index.read_bytes() for index in indexes]
+        rows = self.rows("--dirty")
+        self.assertEqual([(r["name"], r["changed"], r["untracked"]) for r in rows],
+                         [("conflict", 1, 0), ("mixed", 2, 1)])
+        self.assertEqual([index.read_bytes() for index in indexes], before)
 
     def test_default_table_and_json_contract(self):
         repo = init(self.root / "example", commit=False)
