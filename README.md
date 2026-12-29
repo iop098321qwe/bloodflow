@@ -1,8 +1,9 @@
 # BloodFlow
 
 BloodFlow is a Git dashboard and tmux project launcher written in Blood.
-Run `bloodflow` for a one-time table, `bloodflow --json` for scripts or
-`bloodflow --tui` for the interactive dashboard.
+Run `bloodflow` for a one-time table, `bloodflow --json` for structured
+output or `bloodflow --tui` for the interactive dashboard. Use `--cli` to
+request the table explicitly.
 
 Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
@@ -21,7 +22,7 @@ with `omarchy pkg add tmux lazygit wl-clipboard`. AUR publication is disabled.
 
 ## Try it
 
-These examples describe the 0.0.2 build. For an installed package, use
+These examples describe the current source tree. For an installed package, use
 `bloodflow` in place of `./bloodflow`. Run `bloodflow --help` to check
 which options your build supports.
 
@@ -94,8 +95,26 @@ session picker (default: prefix then `s`). From outside tmux, detach
 
 ## CLI
 
+### Preparing scripts for the dashboard default
+
+Bare `bloodflow` still prints a table, even in a terminal. The plan for
+0.1.0 is to open the dashboard when both input and output are terminals.
+Pipes and redirected files would keep the table. A script running under
+a pseudo-terminal can look interactive, so select its output explicitly.
+
+Check `bloodflow --help` on every machine first. Published 0.0.2 and
+earlier builds do not recognize `--cli`. Once all installations list it,
+replace `bloodflow --dirty .` with `bloodflow --cli --dirty .` for the
+same output and exit status. Keep existing `--json` and `--tui` commands.
+
+Choose only one of `--cli`, `--json` and `--tui`. Use `--refresh` only
+with `--tui`. Run `--doctor` and `--version` separately.
+
+### Examples
+
 ```sh
 ./bloodflow
+./bloodflow --cli --dirty .
 ./bloodflow --dirty --sort activity ~/work ~/projects
 ./bloodflow --stale 30 --exclude archive ~/work
 ./bloodflow --jobs 1 --json ~/work
@@ -126,8 +145,9 @@ If the option is unknown, check `command -v bloodflow` and
 `bloodflow --help`. A local build and an older installed package can
 coexist. Use `./bloodflow` to run the build in the current directory.
 
-- **`FAIL git`**: run `git --version`. Install Git or correct `PATH` if
-  the command is missing or fails. Scanning requires a working Git.
+- **`FAIL git`**: run `command -v git` and `git --version`. Check `PATH`
+  if Git is missing or reports unexpected output. If the version check
+  times out, check for a slow wrapper. Scanning requires a working Git.
 - **`FAIL default root`**: check `BLOODFLOW_ROOT` and directory
   permissions. Pass an explicit directory or run `unset BLOODFLOW_ROOT`
   to scan the current directory.
