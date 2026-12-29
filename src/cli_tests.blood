@@ -8,6 +8,7 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
 
 test "output modes are exclusive and repeated requests are idempotent" {
     assert parse_args([])?.mode is .Auto
+    assert parse_args(["--cli", "--cli"])?.mode is .Cli
     assert parse_args(["--json", "--json"])?.mode is .Json
     assert parse_args(["--tui", "--tui"])?.mode is .Tui
     assert (try parse_args(["--json", "--dirty", "--tui"])).is_err()
