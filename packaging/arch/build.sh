@@ -60,8 +60,10 @@ package() {
 }
 package bloodflow "$base-source.tar.gz"
 cp "bloodflow/src/$base/bloodflow" "$base/"
-python "$base/tests/integration.py"
 tar czf "$out/$base-linux-x86_64.tar.gz" "$base"/{bloodflow,README.md,LICENSE,licenses}
+mkdir portable
+tar xzf "$out/$base-linux-x86_64.tar.gz" -C portable
+python "$base/tests/integration.py" --binary "portable/$base/bloodflow"
 package bloodflow-bin "$base-linux-x86_64.tar.gz"
 cd "$out"
 echo "v$version" > VERSION
