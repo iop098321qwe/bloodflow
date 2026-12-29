@@ -41,7 +41,10 @@ Check manifests and scripts before changing a workflow.
 
 - `src/` is the sole Blood workspace member. Keep docs symlinks outside it.
 - `tests/` runs the binary against temporary repositories.
-- `docs/` contains Zensical sources and links to the root guides.
+- `docs/index.md` is the Get Started page. Keep its first-use examples
+  aligned with the command reference in the root `README.md`.
+- `docs/` also contains Zensical guides and links to the root roadmap
+  and contributor instructions.
 
 ## Tracked Files Overview
 
@@ -60,7 +63,7 @@ Check manifests and scripts before changing a workflow.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
-- `docs/README.md`: link to the project guide.
+- `docs/index.md`: introduction, first scan and dashboard walkthrough.
 - `docs/packaging.md`: Arch and Omarchy installation, release operations.
 - `docs/roadmap.md`: Zensical symlink to `../PLAN.md`.
 - `docs/testing.md`: trial method, observations and benchmark results.
