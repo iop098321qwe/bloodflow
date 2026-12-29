@@ -10,15 +10,16 @@ trap 'docker rm -f "$id" >/dev/null; rm -rf "${tmp:?}"' EXIT
 tmp=$(mktemp -d)
 docker start -a "$id"
 docker cp "$id:/build/out" "$dest"
-cp -r "$dest" "$tmp/repo"
+cp -R "$dest" "$tmp/repo"
 export GNUPGHOME=$tmp/gpg
 mkdir -m700 "$GNUPGHOME"
 gpg --batch --passphrase '' --quick-gen-key 'Disposable build test' ed25519 sign 1d
 SIGNER=$(gpg --with-colons --list-keys | awk -F: '/^fpr/ {print $10;exit}')
 export SIGNER
-gpg --armor --export "$SIGNER" > "$tmp/repo/bloodflow.asc"
+gpg --armor --export "$SIGNER" > "$tmp/test.asc"
+cp "$tmp/test.asc" "$tmp/repo/bloodflow.asc"
 bash packaging/arch/sign.sh "$tmp/repo"
-gpg --verify "$tmp/repo/SHA256SUMS.sig" "$tmp/repo/SHA256SUMS"
+bash packaging/verify.sh "$(<"$dest/VERSION")" "$tmp/repo" "$tmp/test.asc"
 
 # Use the original public packages as upgrade fixtures. Keep them outside
 # both the candidate repository and the unsigned build artifact.
