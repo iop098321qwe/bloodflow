@@ -130,8 +130,9 @@ Check manifests and scripts before changing a workflow.
 ## CI and Release
 
 - Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker,
-  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
-  patch bump in a temporary copy and upgrades both signed packages.
+  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.2 baseline it tests a
+  patch bump in a temporary copy and compares both installed candidates
+  against the previous signed packages in an offline container.
   Keep signing secrets out of builds and pull requests.
 - Never manually change release versions in `package.json`, either root
   version in `package-lock.json`, `src/package.blood` or `src/cli.blood`.
