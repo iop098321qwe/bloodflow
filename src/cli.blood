@@ -22,6 +22,9 @@ Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
 Tracking counts use local refs. No fetch is performed.
 """
 
+@derive(Copy, Eq)
+priv enum OutputMode { Auto, Json, Tui }
+
 priv struct Options {
     priv roots: Vec<std.path.OsPath> = [],
     priv exclude: Vec<str> = [],
@@ -29,8 +32,7 @@ priv struct Options {
     priv stale: Option<u64> = .None,
     priv activity: bool = false,
     priv jobs: u64 = 4,
-    priv json: bool = false,
-    priv tui: bool = false,
+    priv mode: OutputMode = .Auto,
     priv refresh: u64 = 10,
     priv query: str = "",
     priv help: bool = false,
@@ -39,6 +41,12 @@ priv struct Options {
 }
 
 priv struct UsageError { priv message: str }
+
+priv fn select_mode(current: OutputMode, requested: OutputMode) -> OutputMode
+        fails { UsageError } {
+    if current is .Auto || current == requested { return requested }
+    fail UsageError { message: "choose either --json or --tui" }
+}
 
 priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } {
     let opt = Options {}
@@ -64,8 +72,8 @@ priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } 
                 opt.doctor = arg == "--doctor"
             },
             "--dirty" => { opt.dirty_only = true },
-            "--json" => { opt.json = true },
-            "--tui" => { opt.tui = true },
+            "--json" => { opt.mode = select_mode(opt.mode, .Json)? },
+            "--tui" => { opt.mode = select_mode(opt.mode, .Tui)? },
             "--exclude" | "--sort" | "--stale" | "--jobs" | "--refresh" => {
                 if i == args.len() { fail UsageError { message: "$arg needs a value" } }
                 let value = args[i].to_str() catch {
@@ -105,10 +113,7 @@ priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } 
             _ => { fail UsageError { message: "unknown option: $arg" } },
         }
     }
-    if opt.json && opt.tui {
-        fail UsageError { message: "choose either --json or --tui" }
-    }
-    if interval_set && !opt.tui {
+    if interval_set && !(opt.mode is .Tui) {
         fail UsageError { message: "--refresh requires --tui" }
     }
     move opt

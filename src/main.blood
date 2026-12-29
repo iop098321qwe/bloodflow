@@ -75,7 +75,7 @@ pub fn main() -> u8 {
             }
         }
         if opt.doctor { return doctor(opt.roots[0]) }
-        if opt.tui {
+        if opt.mode is .Tui {
             if !interactive() {
                 std.sys.Stdio.eprintln("bloodflow: --tui requires an interactive terminal")
                 return 2
@@ -90,7 +90,9 @@ pub fn main() -> u8 {
         }
         let now = seconds_now()
         let rows = select_rows(report.repos, opt, now)
-        let output = if opt.json { "${std.json.encode(rows)}\n" } else { table(rows, now) }
+        let output = if opt.mode is .Json {
+            "${std.json.encode(rows)}\n"
+        } else { table(rows, now) }
         std.sys.Stdio.write_out_no_sigpipe(output) catch {
             std.sys.IoError { .. } => { return 1 }
         }

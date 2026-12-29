@@ -6,6 +6,14 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
     parse_words(words)?
 }
 
+test "output modes are exclusive and repeated requests are idempotent" {
+    assert parse_args([])?.mode is .Auto
+    assert parse_args(["--json", "--json"])?.mode is .Json
+    assert parse_args(["--tui", "--tui"])?.mode is .Tui
+    assert (try parse_args(["--json", "--dirty", "--tui"])).is_err()
+    assert (try parse_args(["--tui", "--json"])).is_err()
+}
+
 test "paths and options may interleave and double dash ends options" {
     let opt = parse_args(["a", "--dirty", "--exclude", "cache", "b", "--", "-c"])?
     assert opt.roots.len() == 3 && opt.roots[2].to_str()? == "-c"
