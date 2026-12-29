@@ -17,7 +17,7 @@ mkdir -p "$out" compiler "$base"/{licenses,vendor,src,tests}
 # Local benchmarks leave Python bytecode in the checkout.
 cp -P /src/{README.md,LICENSE,workspace.blood,package.lock} "$base/"
 cp -P /src/src/*.blood "$base/src/"
-cp -P /src/tests/{benchmark,integration}.py "$base/tests/"
+cp -P /src/tests/{benchmark,compatibility,integration}.py "$base/tests/"
 tool=blood-0.0.25-linux-x86_64.tar.gz
 curl -fLsS --retry 3 -o "$tool" \
     "https://github.com/anomalyco/blood/releases/download/v0.0.25/$tool"
@@ -60,8 +60,10 @@ package() {
 }
 package bloodflow "$base-source.tar.gz"
 cp "bloodflow/src/$base/bloodflow" "$base/"
-python "$base/tests/integration.py"
 tar czf "$out/$base-linux-x86_64.tar.gz" "$base"/{bloodflow,README.md,LICENSE,licenses}
+mkdir portable
+tar xzf "$out/$base-linux-x86_64.tar.gz" -C portable
+python "$base/tests/integration.py" --binary "portable/$base/bloodflow"
 package bloodflow-bin "$base-linux-x86_64.tar.gz"
 cd "$out"
 echo "v$version" > VERSION

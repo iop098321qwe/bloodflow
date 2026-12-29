@@ -85,6 +85,10 @@ Starting with 0.0.2, `bloodflow --version` prints the executable version and
 `bloodflow --doctor` checks required and optional tools. For 0.0.1, use
 `pacman -Q` with the installed package name to see the version.
 
+If help lists `--cli`, run `bloodflow --cli --dirty .` to check one-shot
+table output. Older releases use `bloodflow --dirty .`. Check for multiple
+copies on `PATH` if the installed command and `./bloodflow` differ.
+
 ### Troubleshooting installation
 
 - **Repository or target missing:** run
@@ -139,11 +143,14 @@ is listed as OK before extracting it.
    Test with Node.js 22.12+, npm, Docker, Bash, curl and GnuPG from the root:
    `bash packaging/arch/validate.sh "$(mktemp -d)/out"`. When the checkout
    still matches the upgrade baseline, this rehearses a patch bump in a
-   temporary copy without creating a release commit or tag.
-   CI downloads both signed `v0.0.1` packages and verifies them against
+   temporary copy without creating a release commit or tag. The validator
+   checks the exact patch increment and exercises the consistency check
+   with each bump target left behind in a separate test fixture.
+   CI downloads both signed `v0.0.2` packages and verifies them against
    `packaging/bloodflow.asc`. A network-isolated Arch container upgrades
-   each to the candidate, checks the version and scan results, removes it
-   and tests a fresh installation. The candidate uses a disposable signing
+   each to the candidate, compares one-shot results against the previous
+   executable, removes it and tests a fresh installation. Both installation
+   paths check `--cli` and `--json`. The candidate uses a disposable signing
    key for these checks. The build output remains unsigned.
 2. Merge the reviewed release branch into `main`. Run the release tool
    on `main` to generate the version changes, changelog, commit and tag.

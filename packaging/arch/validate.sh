@@ -3,10 +3,11 @@ set -euo pipefail
 dest=$(realpath "$1")
 [[ ! -e $dest ]]
 shift
-export BASELINE=0.0.1-1
+export BASELINE=0.0.2-1
 tmp=$(mktemp -d)
 trap 'rm -rf "${tmp:?}"' EXIT
 src=$PWD
+node .versionrc.cjs
 # Before the release cut, exercise a real upgrade in an isolated copy.
 # Tagged builds must always match the committed checkout exactly.
 if [[ -z ${1:-} ]] && grep -Fxq "    version: \"${BASELINE%-*}\"" src/package.blood; then
@@ -19,6 +20,7 @@ if [[ -z ${1:-} ]] && grep -Fxq "    version: \"${BASELINE%-*}\"" src/package.bl
         npx --yes commit-and-tag-version@13.6.3 --release-as patch \
             --skip.changelog --skip.commit --skip.tag
     )
+    node tests/versioning.cjs "$src"
 fi
 docker build -q -t bloodflow-arch:validation packaging/arch
 id=$(docker create -v "$src:/src:ro" bloodflow-arch:validation \
@@ -54,5 +56,6 @@ for pkg in bloodflow bloodflow-bin; do
 done
 docker run --rm --network none -u root -e SIGNER -e BASELINE \
     -v "$previous:/previous:ro" \
+    -v "$src/tests:/tests:ro" \
     -v "$tmp/repo:/repo:ro" -v "$PWD/packaging/arch:/scripts:ro" \
     bloodflow-arch:validation bash /scripts/test.sh

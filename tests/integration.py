@@ -1,6 +1,7 @@
 """Black-box checks against disposable Git worktrees. Run after building."""
 
 import json
+import contextlib
 import os
 from pathlib import Path
 import pty
@@ -9,13 +10,15 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import termios
 import time
 import unittest
 
 
-BIN = Path(__file__).resolve().parents[1] / "bloodflow"
+SOURCE = Path(__file__).resolve().parents[1]
+BIN = SOURCE / "bloodflow"
 ENV = {k: v for k, v in os.environ.items()
        if not k.startswith(("GIT_", "BLOODFLOW_"))}
 ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
@@ -26,7 +29,7 @@ ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
 def git(path, *args, **env):
     return subprocess.run(
         ["git", "-C", path, *args], env=ENV | env, check=True,
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=15,
     ).stdout.strip()
 
 
@@ -37,8 +40,45 @@ def init(path, *, commit=True):
         (path / "file").write_text("initial\n")
         git(path, "add", "file")
         git(path, "commit", "-qm", "initial",
+            GIT_AUTHOR_DATE="2020-01-01T00:00:00Z",
             GIT_COMMITTER_DATE="2020-01-01T00:00:00Z")
     return path
+
+
+def mixed_checkout(path):
+    repo = init(path)
+    (repo / "file").write_text("unstaged\n")
+    (repo / "staged").touch()
+    git(repo, "add", "staged")
+    (repo / "untracked").touch()
+    return repo
+
+
+def conflicted_checkout(path):
+    repo = init(path)
+    git(repo, "branch", "other")
+    for branch in ("other", "main"):
+        git(repo, "switch", "-q", branch)
+        (repo / "file").write_text(branch + "\n")
+        git(repo, "commit", "-qam", branch)
+    try:
+        git(repo, "merge", "other")
+    except subprocess.CalledProcessError as err:
+        if err.returncode != 1 or git(repo, "status", "--short") != "UU file":
+            raise
+        return repo
+    raise AssertionError("expected merge conflict")
+
+
+@contextlib.contextmanager
+def terminal(rows=16, columns=90):
+    master, slave = pty.openpty()
+    try:
+        termios.tcsetwinsize(slave, (rows, columns))
+        yield master, slave
+    finally:
+        os.close(slave)
+        os.close(master)
 
 
 class Scanner(unittest.TestCase):
@@ -58,6 +98,97 @@ class Scanner(unittest.TestCase):
     def rows(self, *args, **env):
         return json.loads(self.cli("--json", *args, **env).stdout)
 
+    def one_shot(self, *args, tty_in=True, tty_out=True, status=0):
+        # Capture on a live PTY while the process writes, even for long tables.
+        with terminal() as (master, slave):
+            before = termios.tcgetattr(slave)
+            with tempfile.TemporaryFile() as errors, tempfile.TemporaryFile() as out:
+                with subprocess.Popen(
+                    [BIN, *args], cwd=self.root, env=ENV,
+                    stdin=slave if tty_in else subprocess.DEVNULL,
+                    stdout=slave if tty_out else out, stderr=errors,
+                ) as proc:
+                    data = bytearray()
+                    deadline = time.monotonic() + 5
+                    try:
+                        while proc.poll() is None:
+                            if time.monotonic() >= deadline:
+                                self.fail(f"one-shot command hung: {args}")
+                            if select.select([master], [], [], 0.02)[0]:
+                                data.extend(os.read(master, 65536))
+                        while select.select([master], [], [], 0)[0]:
+                            data.extend(os.read(master, 65536))
+                    finally:
+                        if proc.poll() is None:
+                            proc.kill()
+                    self.assertEqual(termios.tcgetattr(slave), before)
+                    errors.seek(0)
+                    stderr = errors.read().decode()
+                    self.assertEqual(proc.returncode, status, stderr)
+                    out.seek(0)
+                    stdout = data.replace(b"\r\n", b"\n") if tty_out else out.read()
+                    self.assertNotIn(b"\x1b", stdout)
+                    return stdout.decode(), stderr
+
+    def test_one_shot_descriptor_combinations(self):
+        init(self.root / "example", commit=False)
+        expected = self.cli().stdout
+        for stdin in (False, True):
+            for stdout in (False, True):
+                with self.subTest(stdin=stdin, stdout=stdout):
+                    self.assertEqual(self.one_shot(tty_in=stdin, tty_out=stdout),
+                                     (expected, ""))
+
+    def test_explicit_table_matches_default_in_pipes_and_terminals(self):
+        init(self.root / "clean")
+        mixed_checkout(self.root / "dirty")
+        (self.root / "empty").mkdir()
+        cases = [
+            ([], 0), (["empty"], 0), (["clean"], 0), (["--dirty"], 0),
+            (["clean", "--stale", "1", "dirty", "--sort", "activity"], 0),
+            (["--jobs", "1", "--exclude", "clean"], 0),
+            (["dirty", "missing"], 1),
+        ]
+        for args, status in cases:
+            with self.subTest(arguments=args):
+                expected = self.cli(*args, status=status)
+                actual = self.cli("--cli", *args, status=status)
+                streams = (expected.stdout, expected.stderr)
+                self.assertEqual((actual.stdout, actual.stderr), streams)
+                self.assertEqual(self.one_shot(*args, "--cli", status=status), streams)
+
+    def test_terminal_and_pipe_agree_on_partial_results(self):
+        mixed_checkout(self.root / "project")
+        for mode in ([], ["--json"]):
+            args = [*mode, "--dirty", "project", "missing"]
+            captured = self.cli(*args, status=1)
+            self.assertIn("project", captured.stdout)
+            self.assertNotIn("missing", captured.stdout)
+            self.assertIn("missing", captured.stderr)
+            self.assertEqual(self.one_shot(*args, status=1),
+                             (captured.stdout, captured.stderr))
+
+    def test_explicit_roots_override_environment_with_interleaved_options(self):
+        init(self.root / "default")
+        init(self.root / "--dirty")
+        mixed_checkout(self.root / "work")
+        env = {"BLOODFLOW_ROOT": "default"}
+        self.assertEqual([r["name"] for r in self.rows(**env)], ["default"])
+        args = ["work", "--jobs", "1", "--sort", "name", "--", "--dirty"]
+        self.assertEqual([r["name"] for r in self.rows(*args, **env)],
+                         ["--dirty", "work"])
+        self.assertEqual(self.cli(*args, **env).stdout, self.cli(*args).stdout)
+
+    def test_mixed_and_conflicted_checkouts_preserve_index(self):
+        repos = [conflicted_checkout(self.root / "conflict"),
+                 mixed_checkout(self.root / "mixed")]
+        indexes = [repo / ".git/index" for repo in repos]
+        before = [index.read_bytes() for index in indexes]
+        rows = self.rows("--dirty")
+        self.assertEqual([(r["name"], r["changed"], r["untracked"]) for r in rows],
+                         [("conflict", 1, 0), ("mixed", 2, 1)])
+        self.assertEqual([index.read_bytes() for index in indexes], before)
+
     def test_default_table_and_json_contract(self):
         repo = init(self.root / "example", commit=False)
         result = self.cli()
@@ -67,15 +198,7 @@ class Scanner(unittest.TestCase):
             f"example     main    0        0          -      -       never  {repo}\n"
         ))
         # The default stays a one-shot table even with interactive descriptors.
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
-        subprocess.run([BIN], cwd=self.root, env=ENV, stdin=slave, stdout=slave,
-                       stderr=slave, check=True, timeout=4)
-        table = b""
-        while select.select([master], [], [], 0)[0]:
-            table += os.read(master, 65536)
-        self.assertEqual(table.replace(b"\r\n", b"\n"), result.stdout.encode())
+        self.assertEqual(self.one_shot(), (result.stdout, ""))
         result = self.cli("--json", "--jobs", "32", ".", BLOODFLOW_ROOT="/missing")
         self.assertEqual(result.stderr, "")
         self.assertEqual(len(result.stdout.splitlines()), 1)
@@ -90,6 +213,63 @@ class Scanner(unittest.TestCase):
         self.assertIn("missing", partial.stderr)
         self.assertEqual(self.cli("--dirty").stdout, "No matching repositories.\n")
         self.assertEqual(self.cli("--dirty", "--json").stdout, "[]\n")
+
+    def test_modes_fail_before_git_or_terminal_setup(self):
+        init(self.root / "demo")
+        wrapper = self.root / "git"
+        wrapper.write_text('#!/bin/sh\n: > "$MARKER"\nexit 42\n')
+        wrapper.chmod(0o755)
+        marker = self.root / "unexpected-scan"
+        pairs = [
+            ("--cli", "--json"), ("--cli", "--tui"), ("--json", "--tui"),
+        ]
+        for left, right in pairs:
+            for first, last in [(left, right), (right, left)]:
+                with self.subTest(first=first, last=last):
+                    result = self.cli(first, "demo", "--dirty", last, status=2,
+                                      PATH=str(self.root), MARKER=str(marker))
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr,
+                                     f"bloodflow: choose either {left} or {right}. Try --help.\n")
+                    self.assertFalse(marker.exists())
+
+    def test_refresh_needs_dashboard_and_mode_like_roots_are_literal(self):
+        for mode in ("--cli", "--json"):
+            for args in ([mode, "--refresh", "10"], ["--refresh", "10", mode]):
+                result = self.cli(*args, status=2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("--refresh requires --tui", result.stderr)
+        init(self.root / "--cli")
+        self.assertEqual(self.rows("--", "--cli")[0]["name"], "--cli")
+        for command in ("--doctor", "--version"):
+            for args in ([command, "--cli"], ["--cli", command]):
+                self.assertIn("by itself", self.cli(*args, status=2).stderr)
+
+    def test_json_types_escaping_and_local_tracking_counts(self):
+        tracked = mixed_checkout(self.root / 'a "好"\\\n\t\x1b')
+        git(tracked, "branch", "upstream")
+        git(tracked, "branch", "--set-upstream-to=upstream")
+        unborn = init(self.root / "b", commit=False)
+        expected = [
+            dict(name=tracked.name, path=str(tracked), branch="main", changed=2,
+                 untracked=1, ahead=0, behind=0, last_commit=1577836800),
+            dict(name="b", path=str(unborn), branch="main", changed=0,
+                 untracked=0, ahead=None, behind=None, last_commit=None),
+        ]
+        for workers in ("1", "32"):
+            result = self.cli("--jobs", workers, "--json")
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(result.stdout.count("\n"), 1)
+            self.assertTrue(result.stdout.endswith("\n"))
+            self.assertNotIn("\x1b", result.stdout)
+            rows = json.loads(result.stdout)
+            self.assertEqual(rows, expected)
+            # Python considers False equal to 0 and True equal to 1.
+            for row, reference in zip(rows, expected, strict=True):
+                for key, value in row.items():
+                    self.assertIs(type(value), type(reference[key]), key)
+        self.assertEqual(self.rows("--dirty"), expected[:1])
+        self.assertEqual(self.rows("--stale", "0"), expected[:1])
 
     def test_usage_errors_only_write_stderr(self):
         cases = [
@@ -119,15 +299,29 @@ class Scanner(unittest.TestCase):
         os.close(reader)
         self.addCleanup(os.close, writer)
         with open("/dev/full", "wb") as full:
-            for args in ([], ["--json"], ["--help"], ["--version"], ["--doctor"]):
+            for args in ([], ["--cli"], ["--json"], ["--help"], ["--version"], ["--doctor"]):
                 for out in (writer, full):
                     with self.subTest(arguments=args, stdout=out):
                         result = subprocess.run([BIN, *args], cwd=self.root, env=ENV,
                                                 stdout=out, stderr=subprocess.PIPE, timeout=4)
                         self.assertEqual(result.returncode, 1, result.stderr)
 
+    def test_help_examples_and_migration(self):
+        mixed_checkout(self.root / "example")
+        help_text = self.cli("--help", PATH=str(self.root)).stdout
+        self.assertIn("Use --cli in scripts", help_text)
+        examples = re.findall(r"^  bloodflow (.+)$", help_text, re.M)
+        self.assertEqual(len(examples), 3)
+        table, structured, dashboard = [line.split() for line in examples]
+        self.assertIn("example", self.cli(*table).stdout)
+        self.assertEqual(json.loads(self.cli(*structured).stdout), self.rows())
+        self.assertEqual(dashboard[:2], ["--tui", "--refresh"])
+        _, _, expect, finish = self.dashboard(*dashboard[3:], refresh=int(dashboard[2]))
+        expect(b"> example")
+        finish()
+
     def test_version_matches_package_without_git_or_checkout(self):
-        manifest = (BIN.parent / "src/package.blood").read_text()
+        manifest = (SOURCE / "src/package.blood").read_text()
         version = re.search(r'^\s*version: "([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.M)[1]
         result = self.cli("--version", PATH=str(self.root), BLOODFLOW_ROOT="/missing")
         self.assertEqual(result.stdout, f"bloodflow {version}\n")
@@ -141,14 +335,23 @@ class Scanner(unittest.TestCase):
         # A broken checkout must not affect an environment check.
         (self.root / ".git").write_text("broken")
         path = str(self.root)
-        self.assertIn("FAIL git", self.cli("--doctor", PATH=path, status=1).stdout)
+        self.assertIn("FAIL git: missing on PATH", self.cli("--doctor", PATH=path, status=1).stdout)
         program = self.root / "git"
         program.write_text("#!/bin/sh\nexit 1\n")
         program.chmod(0o755)
-        self.assertIn("FAIL git", self.cli("--doctor", PATH=path, status=1).stdout)
+        self.assertIn("git --version failed", self.cli("--doctor", PATH=path, status=1).stdout)
+        program.write_text("#!/bin/sh\necho wrong-tool\n")
+        self.assertIn("unexpected git --version", self.cli("--doctor", PATH=path, status=1).stdout)
+        program.write_text("#!/bin/sh\nexec /bin/sleep 30\n")
+        self.assertIn("timed out", self.cli("--doctor", PATH=path, status=1).stdout)
         program.unlink()
         program.symlink_to(shutil.which("git"))
-        result = self.cli("--doctor", PATH=path)
+        result = self.cli("--doctor", PATH=path, DISPLAY="", WAYLAND_DISPLAY="")
+        self.assertIn("no Wayland or X11 display", result.stdout)
+        self.assertIn("needed for t and Enter", result.stdout)
+        self.assertIn("needed for Enter", result.stdout)
+        self.assertIn("wl-copy on Wayland", self.cli(
+            "--doctor", PATH=path, WAYLAND_DISPLAY="test").stdout)
         self.assertEqual(result.stderr, "")
         for marker in ("OK   git version", "OK   default root", "WARN tmux",
                        "WARN lazygit", "INFO --tui"):
@@ -174,6 +377,24 @@ class Scanner(unittest.TestCase):
         self.assertEqual(self.rows("--dirty", linked), [])
         self.assertEqual(self.rows("--dirty"), rows[2:])
         self.assertIn("REPOSITORY", self.cli().stdout)
+
+    def test_discovery_is_stable_across_root_and_worker_order(self):
+        first = init(self.root / "a" / "same")
+        second = init(self.root / "b" / "same")
+        alias = self.root / "link"
+        alias.symlink_to(first)
+        for directory in ("bad-a", "bad-b"):
+            checkout = self.root / directory
+            checkout.mkdir()
+            (checkout / ".git").write_text("gitdir: gone\n")
+        roots = [first, alias, ".", "absent-a", "absent-b", "bad-b", "bad-a"]
+        serial = self.cli("--json", "--jobs", "1", *roots, status=1)
+        parallel = self.cli("--json", "--jobs", "4", *reversed(roots), status=1)
+        self.assertEqual(serial.stdout, parallel.stdout)
+        self.assertEqual([r["path"] for r in json.loads(serial.stdout)],
+                         [str(first), str(second)])
+        self.assertEqual(serial.stderr, parallel.stderr)
+        self.assertEqual(len(serial.stderr.splitlines()), 4)
 
     def test_submodule_and_aliased_roots(self):
         parent = init(self.root / "parent")
@@ -311,6 +532,28 @@ class Scanner(unittest.TestCase):
         self.assertIn("bad", result.stderr)
         self.assertIn("missing", result.stderr)
 
+    def test_bad_detached_identity_preserves_neighbors_and_recovers(self):
+        healthy = init(self.root / "healthy")
+        init(self.root / "other")
+        wrapper = self.root / "git"
+        wrapper.write_text(
+            '#!/bin/sh\n'
+            'if [ "${PWD##*/}" = other ]; then\n'
+            "    printf '# branch.oid 1234567春\\n# branch.head (detached)\\n'\n"
+            '    exit 0\n'
+            'fi\n'
+            f'exec "{shutil.which("git")}" "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        path = f"{self.root}:{ENV['PATH']}"
+        for jobs in ("1", "4"):
+            result = self.cli("--json", "--jobs", jobs, status=1, PATH=path)
+            self.assertEqual(json.loads(result.stdout), self.rows(healthy))
+            self.assertIn("invalid detached HEAD", result.stderr)
+            self.assertIn(str(self.root / "other"), result.stderr)
+        wrapper.unlink()
+        self.assertEqual(len(self.rows(PATH=path)), 2)
+
     def test_git_error_is_bounded_and_escaped(self):
         init(self.root / "repo")
         wrapper = self.root / "git"
@@ -323,6 +566,23 @@ class Scanner(unittest.TestCase):
         self.assertNotIn("extra line", result.stderr)
         self.assertLess(result.stderr.count("春"), 80)
         self.assertNotIn("\x1b", result.stderr)
+
+    def test_table_and_dashboard_with_only_git_on_path(self):
+        mixed_checkout(self.root / "demo")
+        (self.root / "git").symlink_to(shutil.which("git"))
+        env = dict(PATH=str(self.root), HOME=str(self.root),
+                   DISPLAY="", WAYLAND_DISPLAY="")
+        result = self.cli("--cli", "--dirty", **env)
+        self.assertEqual(result.stderr, "")
+        self.assertIn("demo", result.stdout)
+        self.assertEqual(self.cli(**env).stdout, result.stdout)
+        self.assertEqual(self.rows(**env)[0]["name"], "demo")
+        _, _, expect, finish = self.dashboard(**env)
+        expect(b"> demo")
+        expect(b"Cannot find tmux", b"t")
+        expect(b"No clipboard", b"y")
+        expect(b"> demo", b"r")
+        finish()
 
     def test_missing_dependencies(self):
         init(self.root / "first")
@@ -365,10 +625,7 @@ class Scanner(unittest.TestCase):
         env = {k: v for k, v in ENV.items() if not k.startswith("TMUX")}
         env.update(TERM="xterm-256color", HOME=str(self.root), TMUX_TMPDIR=str(self.root))
         env.update(overrides)
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
-        termios.tcsetwinsize(slave, (16, 90))
+        master, slave = self.enterContext(terminal())
         before = termios.tcgetattr(slave)
         proc = subprocess.Popen([BIN, "--tui", "--refresh", str(refresh), *args], env=env,
                                 cwd=self.root, stdin=slave, stdout=slave, stderr=slave)
@@ -789,4 +1046,9 @@ class Scanner(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--binary"]:
+        if len(sys.argv) < 3:
+            raise SystemExit("--binary needs a path to a trusted executable")
+        BIN = Path(sys.argv[2]).resolve(strict=True)
+        del sys.argv[1:3]
     unittest.main()

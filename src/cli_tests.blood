@@ -6,6 +6,15 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
     parse_words(words)?
 }
 
+test "output modes are exclusive and repeated requests are idempotent" {
+    assert parse_args([])?.mode is .Auto
+    assert parse_args(["--cli", "--cli"])?.mode is .Cli
+    assert parse_args(["--json", "--json"])?.mode is .Json
+    assert parse_args(["--tui", "--tui"])?.mode is .Tui
+    assert (try parse_args(["--json", "--dirty", "--tui"])).is_err()
+    assert (try parse_args(["--tui", "--json"])).is_err()
+}
+
 test "paths and options may interleave and double dash ends options" {
     let opt = parse_args(["a", "--dirty", "--exclude", "cache", "b", "--", "-c"])?
     assert opt.roots.len() == 3 && opt.roots[2].to_str()? == "-c"
@@ -19,6 +28,23 @@ test "reject incomplete filters, invalid counts and unknown switches" {
     assert (try parse_args(["--bogus"])).is_err()
     assert (try parse_args(["--jobs", "0"])).is_err()
     assert (try parse_args(["--jobs", "33"])).is_err()
+}
+
+test "worker and refresh limits include both endpoints" {
+    assert parse_args(["--jobs", "1"])?.jobs == 1
+    assert parse_args(["--jobs", "32"])?.jobs == 32
+    assert parse_args(["--refresh", "1", "--tui"])?.refresh == 1
+    assert parse_args(["--tui", "--refresh", "3600"])?.refresh == 3600
+    for value in ["0", "3601", "18446744073709551616", "bad", ""] {
+        assert (try parse_args(["--tui", "--refresh", value.clone()])).is_err()
+    }
+}
+
+test "valued options reject missing arguments and adjacent switches" {
+    for flag in ["--jobs", "--sort", "--refresh", "--exclude", "--stale"] {
+        assert (try parse_args([flag.clone()])).is_err()
+        assert (try parse_args([flag.clone(), "--dirty"])).is_err()
+    }
 }
 
 test "stale cutoff is inclusive and dirty includes untracked files" {

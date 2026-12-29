@@ -25,6 +25,8 @@ check_install() {
     [[ $(bloodflow --version) == "bloodflow ${version#v}" ]]
     bloodflow --doctor
     [[ $(bloodflow --json "$fixture") == "$before" ]]
+    [[ $(bloodflow --cli "$fixture") == "$table" ]]
+    [[ $(bloodflow "$fixture") == "$table" ]]
     [[ $(<"$fixture/file") == "local changes" ]]
 }
 remove_package() {
@@ -35,10 +37,14 @@ for pkg in bloodflow bloodflow-bin; do
     [[ $(vercmp "${version#v}-1" "$BASELINE") -gt 0 ]]
     pacman -U --noconfirm "/previous/$pkg-$BASELINE-x86_64.pkg.tar.zst"
     [[ $(pacman -Q "$pkg") == "$pkg $BASELINE" ]]
+    cp /usr/bin/bloodflow /tmp/previous-bloodflow
+    table=$(bloodflow "$fixture")
+    [[ $table == *REPOSITORY* ]]
     before=$(bloodflow --json "$fixture")
     [[ $before == *'"untracked":1'* ]]
     pacman -Su --noconfirm
     check_install
+    python -B /tests/compatibility.py /tmp/previous-bloodflow /usr/bin/bloodflow
     remove_package
     pacman -S --noconfirm "bloodflow/$pkg"
     check_install

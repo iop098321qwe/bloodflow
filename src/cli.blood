@@ -7,20 +7,39 @@ priv const HELP: str = """
 Usage: bloodflow [options] [--] [ROOT ...]
 
 Scan local Git working trees under ROOT (default: BLOODFLOW_ROOT or .).
+Tracking counts use local refs. No fetch is performed.
+
+Output modes (choose one):
+  --cli                 Print the one-time repository table (default)
+  --json                Write a JSON array with Unix commit timestamps
+  --tui                 Open the dashboard in an interactive terminal
+
+Filtering and scanning:
   --exclude NAME        Skip directories with this name (repeatable)
   --dirty               Only changed or untracked files present
   --stale DAYS          Last commit at least DAYS old; omit unborn branches
   --sort name|activity  Order by name (default) or most recent commit
   --jobs N              Inspect 1 to 32 repositories at once (default: 4)
-  --json                Write a JSON array with Unix commit timestamps
-  --tui                 Browse, filter and open projects interactively
-  --refresh SECONDS     Dashboard scan interval, 1 to 3600 (default: 10)
+
+Dashboard:
+  --refresh SECONDS     Scan every 1 to 3600 seconds with --tui (default: 10)
+
+Diagnostics and help:
   --version             Print the installed version and exit
   --doctor              Check Git, the default root and optional tools
   -h, --help            Show this help
 
-Tracking counts use local refs. No fetch is performed.
+Examples:
+  bloodflow --cli --dirty --sort activity .
+  bloodflow --json --jobs 1 .
+  bloodflow --tui --refresh 5 .
+
+Use --cli in scripts that need a table. A future release will open the
+dashboard by default in interactive terminals.
 """
+
+@derive(Copy, Eq)
+priv enum OutputMode { Auto, Cli, Json, Tui }
 
 priv struct Options {
     priv roots: Vec<std.path.OsPath> = [],
@@ -29,8 +48,7 @@ priv struct Options {
     priv stale: Option<u64> = .None,
     priv activity: bool = false,
     priv jobs: u64 = 4,
-    priv json: bool = false,
-    priv tui: bool = false,
+    priv mode: OutputMode = .Auto,
     priv refresh: u64 = 10,
     priv query: str = "",
     priv help: bool = false,
@@ -39,6 +57,16 @@ priv struct Options {
 }
 
 priv struct UsageError { priv message: str }
+
+priv fn select_mode(current: OutputMode, requested: OutputMode) -> OutputMode
+        fails { UsageError } {
+    if current is .Auto || current == requested { return requested }
+    if current is .Cli || requested is .Cli {
+        let other = if current is .Json || requested is .Json { "--json" } else { "--tui" }
+        fail UsageError { message: "choose either --cli or $other" }
+    }
+    fail UsageError { message: "choose either --json or --tui" }
+}
 
 priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } {
     let opt = Options {}
@@ -64,8 +92,9 @@ priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } 
                 opt.doctor = arg == "--doctor"
             },
             "--dirty" => { opt.dirty_only = true },
-            "--json" => { opt.json = true },
-            "--tui" => { opt.tui = true },
+            "--cli" => { opt.mode = select_mode(opt.mode, .Cli)? },
+            "--json" => { opt.mode = select_mode(opt.mode, .Json)? },
+            "--tui" => { opt.mode = select_mode(opt.mode, .Tui)? },
             "--exclude" | "--sort" | "--stale" | "--jobs" | "--refresh" => {
                 if i == args.len() { fail UsageError { message: "$arg needs a value" } }
                 let value = args[i].to_str() catch {
@@ -105,10 +134,7 @@ priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } 
             _ => { fail UsageError { message: "unknown option: $arg" } },
         }
     }
-    if opt.json && opt.tui {
-        fail UsageError { message: "choose either --json or --tui" }
-    }
-    if interval_set && !opt.tui {
+    if interval_set && !(opt.mode is .Tui) {
         fail UsageError { message: "--refresh requires --tui" }
     }
     move opt

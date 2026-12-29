@@ -56,6 +56,7 @@ Check manifests and scripts before changing a workflow.
 - `AGENTS.md`: repository instructions.
 - `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
+- `PLAN.md`: proposed milestones and acceptance criteria through 1.0.0.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
@@ -86,7 +87,9 @@ Check manifests and scripts before changing a workflow.
 - `src/scan_tests.blood`: discovery and status parser checks.
 - `src/terminal.blood`: terminal lifecycle, refresh and tmux project launch.
 - `tests/benchmark.py`: Linux speed and memory measurements.
+- `tests/compatibility.py`: compare one-shot output with a trusted release.
 - `tests/integration.py`: temporary Git fixtures and pseudo-terminal tests.
+- `tests/versioning.cjs`: verify patch rehearsals and reject version drift.
 - `todo.txt`: user-managed tasks, off limits to agents.
 - `workspace.blood`: compiler pin and package location.
 - `zensical.toml`: documentation site settings and navigation.
@@ -128,12 +131,17 @@ Check manifests and scripts before changing a workflow.
 ## CI and Release
 
 - Run `bash packaging/arch/validate.sh "$(mktemp -d)/out"` with Docker,
-  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
-  patch bump in a temporary copy and upgrades both signed packages.
+  curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.2 baseline it tests a
+  patch bump in a temporary copy and compares both installed candidates
+  against the previous signed packages in an offline container.
   Keep signing secrets out of builds and pull requests.
-- Leave version changes to `commit-and-tag-version` at the release cut.
-  Preview with `npx commit-and-tag-version --dry-run`. Check npm, the
-  Blood manifest and the CLI version with `node .versionrc.cjs`.
+- Never manually change release versions in `package.json`, either root
+  version in `package-lock.json`, `src/package.blood` or `src/cli.blood`.
+  Keep the last published version on development and release branches.
+  Only `commit-and-tag-version` updates these values at the maintainer's
+  release cut. Rehearse bumps only with that tool in disposable copies.
+  Preview with `npx commit-and-tag-version --dry-run` and check all five
+  values with `node .versionrc.cjs`.
 - Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when `PUBLISH_PAGES=true`. See
   `docs/packaging.md` for AUR activation and release recovery.
