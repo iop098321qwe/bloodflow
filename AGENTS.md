@@ -95,6 +95,8 @@ Check manifests and scripts before changing a workflow.
 
 - Parse options once. Discover working trees and run bounded read-only
   Git commands. Collect errors separately from successful results.
+- Preserve raw path bytes until UTF-8 validation. Never use replacement
+  characters to select a checkout.
 - Both interfaces use the same filtering and sorting. Restore terminal
   settings before handing control to tmux or returning to the shell.
 

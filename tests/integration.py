@@ -247,6 +247,30 @@ class Scanner(unittest.TestCase):
         expect(b"1/1", "/été\r".encode())
         finish()
 
+    def test_invalid_utf8_cannot_select_a_replacement_character_sibling(self):
+        sibling = init(self.root / "same-\ufffd")
+        other = init(self.root / "other")
+        invalid = os.fsencode(self.root) + b"/same-\xff"
+        os.rename(init(self.root / "temporary"), invalid)
+        result = self.cli("--json", invalid, other, status=1)
+        self.assertEqual([r["path"] for r in json.loads(result.stdout)], [str(other)])
+        self.assertIn("non-UTF-8 root", result.stderr)
+        self.assertIn(r"same-\xff", result.stderr.lower())
+        result = self.cli("--json", status=1, BLOODFLOW_ROOT=invalid)
+        self.assertEqual(result.stdout, "[]\n")
+        self.assertIn("FAIL BLOODFLOW_ROOT", self.cli(
+            "--doctor", status=1, BLOODFLOW_ROOT=invalid).stdout)
+        result = self.cli("--json", ".", status=1)
+        self.assertIn("skipping non-UTF-8 directory", result.stderr)
+        self.assertEqual([r["path"] for r in json.loads(result.stdout)],
+                         [str(other), str(sibling)])
+        # Git can still count files whose names cannot be represented in JSON.
+        with open(os.fsencode(other) + b"/file-\xff", "wb"):
+            pass
+        self.assertEqual(self.rows(other, BLOODFLOW_ROOT=invalid)[0]["untracked"], 1)
+        self.assertIn("options must use UTF-8", self.cli(b"--\xff", status=2).stderr)
+        self.assertIn("UTF-8 value", self.cli("--exclude", b"\xff", status=2).stderr)
+
     def test_activity_and_diverged_local_upstream(self):
         init(self.root / "a", commit=False)
         init(self.root / "b")

@@ -23,7 +23,7 @@ Tracking counts use local refs. No fetch is performed.
 """
 
 priv struct Options {
-    priv roots: Vec<str> = [],
+    priv roots: Vec<std.path.OsPath> = [],
     priv exclude: Vec<str> = [],
     priv dirty_only: bool = false,
     priv stale: Option<u64> = .None,
@@ -40,19 +40,21 @@ priv struct Options {
 
 priv struct UsageError { priv message: str }
 
-priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
+priv fn parse_words(args: Vec<std.bytes.Bytes>) -> Options fails { UsageError } {
     let opt = Options {}
     let positional = false
     let interval_set = false
     let i: u64 = 0
     while i < args.len() {
-        let arg = args[i].clone()
-        i += 1
-        if positional || !arg.starts_with("-") {
-            if arg.is_empty() { fail UsageError { message: "empty root" } }
-            opt.roots.push(move arg)
+        if args[i].is_empty() { fail UsageError { message: "empty root" } }
+        if positional || args[i].byte(0) != '-' {
+            opt.roots.push(std.path.OsPath.from_bytes(args[i]))
+            i += 1
             continue
         }
+        let arg = args[i].to_str() ?? ""
+        if arg.is_empty() { fail UsageError { message: "options must use UTF-8" } }
+        i += 1
         match arg {
             "--" => { positional = true },
             "-h" | "--help" => { opt.help = true },
@@ -65,10 +67,15 @@ priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
             "--json" => { opt.json = true },
             "--tui" => { opt.tui = true },
             "--exclude" | "--sort" | "--stale" | "--jobs" | "--refresh" => {
-                if i == args.len() || args[i].is_empty() || args[i].starts_with("--") {
+                if i == args.len() { fail UsageError { message: "$arg needs a value" } }
+                let value = args[i].to_str() catch {
+                    std.Malformed { .. } => {
+                        fail UsageError { message: "$arg needs a UTF-8 value" }
+                    }
+                }
+                if value.is_empty() || value.starts_with("--") {
                     fail UsageError { message: "$arg needs a value" }
                 }
-                let value = args[i].clone()
                 i += 1
                 if arg == "--exclude" {
                     opt.exclude.push(move value)

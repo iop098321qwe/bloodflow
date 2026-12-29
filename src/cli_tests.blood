@@ -1,8 +1,14 @@
 namespace bloodflow
 
+priv fn parse_args(args: Vec<str>) -> Options fails { UsageError } {
+    let words: Vec<std.bytes.Bytes> = []
+    for arg in args { words.push(std.bytes.Bytes.from_vec(std.bytes.of_str(arg))) }
+    parse_words(words)?
+}
+
 test "paths and options may interleave and double dash ends options" {
     let opt = parse_args(["a", "--dirty", "--exclude", "cache", "b", "--", "-c"])?
-    assert opt.roots.len() == 3 && opt.roots[2] == "-c"
+    assert opt.roots.len() == 3 && opt.roots[2].to_str()? == "-c"
     assert opt.exclude[0] == "cache" && opt.dirty_only
 }
 
