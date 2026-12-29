@@ -68,6 +68,9 @@ priv fn discover(roots: Vec<std.path.OsPath>, exclude: Vec<str>) -> Discovery ne
             }
         }
     }
+    // The dashboard shows the first failure. Keep discovery diagnostics
+    // ahead of Git errors, independent of traversal order.
+    result.errors.sort()
     move result
 }
 
@@ -207,11 +210,14 @@ priv fn scan(opt: Options) -> Report
     let data = std.tasks.for_n_bounded(found.paths.len(), opt.jobs) { i =>
         try inspect(found.paths[i], tool)
     }
+    let failures: Vec<str> = []
     for i in 0..data.len() {
         match data[i] {
             .Ok(repo) => result.repos.push(repo.clone()),
-            .Err(err) => result.errors.push("${err.message} ${found.paths[i]}"),
+            .Err(err) => failures.push("${err.message} ${found.paths[i]}"),
         }
     }
+    failures.sort()
+    for message in failures { result.errors.push(message.clone()) }
     move result
 }
