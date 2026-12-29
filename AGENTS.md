@@ -60,7 +60,7 @@ Check manifests and scripts before changing a workflow.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
 - `docs/README.md`: link to the project guide.
-- `docs/packaging.md`: Arch installation and release operations.
+- `docs/packaging.md`: Arch and Omarchy installation, release operations.
 - `docs/testing.md`: trial method, observations and benchmark results.
 - `package-lock.json`: npm dependency lock.
 - `package.json`: contributor scripts and dependencies.
