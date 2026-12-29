@@ -1,9 +1,13 @@
 # BloodFlow
 
-BloodFlow is a Git dashboard and tmux project launcher written in Blood.
-Run `bloodflow` for a one-time table, `bloodflow --json` for structured
-output or `bloodflow --tui` for the interactive dashboard. Use `--cli` to
-request the table explicitly.
+BloodFlow is a terminal dashboard for developers who work across multiple
+Git repositories. Scan your project folders to find uncommitted changes,
+compare branches with their upstreams and see where you last committed.
+Open a project shell or Lazygit in tmux from the selected checkout.
+
+[Get Started](https://iop098321qwe.github.io/bloodflow/) with your first
+scan, or run `bloodflow --tui` to browse projects interactively. Use
+`--cli` for a one-time table or `--json` for scripts.
 
 Scanning uses local refs and working tree status. It never fetches, stages
 or commits changes. Launching Lazygit hands control to your normal Lazygit
