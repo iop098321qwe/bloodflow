@@ -278,6 +278,20 @@ class Scanner(unittest.TestCase):
                                                 stdout=out, stderr=subprocess.PIPE, timeout=4)
                         self.assertEqual(result.returncode, 1, result.stderr)
 
+    def test_help_examples_and_migration(self):
+        mixed_checkout(self.root / "example")
+        help_text = self.cli("--help", PATH=str(self.root)).stdout
+        self.assertIn("Use --cli in scripts", help_text)
+        examples = re.findall(r"^  bloodflow (.+)$", help_text, re.M)
+        self.assertEqual(len(examples), 3)
+        table, structured, dashboard = [line.split() for line in examples]
+        self.assertIn("example", self.cli(*table).stdout)
+        self.assertEqual(json.loads(self.cli(*structured).stdout), self.rows())
+        self.assertEqual(dashboard[:2], ["--tui", "--refresh"])
+        _, _, expect, finish = self.dashboard(*dashboard[3:], refresh=int(dashboard[2]))
+        expect(b"> example")
+        finish()
+
     def test_version_matches_package_without_git_or_checkout(self):
         manifest = (BIN.parent / "src/package.blood").read_text()
         version = re.search(r'^\s*version: "([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.M)[1]
