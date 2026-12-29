@@ -56,6 +56,7 @@ Check manifests and scripts before changing a workflow.
 - `AGENTS.md`: repository instructions.
 - `CHANGELOG.md`: generated release notes, owned by release tooling.
 - `LICENSE`: GNU GPL version 3 text.
+- `PLAN.md`: proposed milestones and acceptance criteria through 1.0.0.
 - `README.md`: setup, keyboard controls and CLI reference.
 - `commitlint.config.cjs`: Conventional Commits preset.
 - `docs/AGENTS.md`: link to this file.
@@ -131,9 +132,13 @@ Check manifests and scripts before changing a workflow.
   curl, GnuPG, Node.js 22.12+ and npm. At the 0.0.1 baseline it tests a
   patch bump in a temporary copy and upgrades both signed packages.
   Keep signing secrets out of builds and pull requests.
-- Leave version changes to `commit-and-tag-version` at the release cut.
-  Preview with `npx commit-and-tag-version --dry-run`. Check npm, the
-  Blood manifest and the CLI version with `node .versionrc.cjs`.
+- Never manually change release versions in `package.json`, either root
+  version in `package-lock.json`, `src/package.blood` or `src/cli.blood`.
+  Keep the last published version on development and release branches.
+  Only `commit-and-tag-version` updates these values at the maintainer's
+  release cut. Rehearse bumps only with that tool in disposable copies.
+  Preview with `npx commit-and-tag-version --dry-run` and check all five
+  values with `node .versionrc.cjs`.
 - Publish stable tags from main with signing approval. Pages combines
   docs and signed packages when `PUBLISH_PAGES=true`. See
   `docs/packaging.md` for AUR activation and release recovery.
