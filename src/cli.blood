@@ -1,7 +1,7 @@
 namespace bloodflow
 
 // Checked against the package manifest in the integration suite.
-priv const VERSION: str = "0.0.2"
+priv const VERSION: str = "0.0.1"
 
 priv const HELP: str = """
 Usage: bloodflow [options] [--] [ROOT ...]
