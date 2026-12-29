@@ -1,10 +1,52 @@
-# BloodFlow roadmap to 1.0.0
+# BloodFlow roadmap
 
 BloodFlow should help someone find a checkout that needs attention, see why,
 and open the right project. Scripts should get predictable results from the
 same local scan. Keep scanning offline and read-only throughout.
 
+## Where things stand
+
+- **Available now:** [0.0.3][current]
+  adds explicit table output. Bare `bloodflow` still prints a table.
+- **Next:** 0.1.0 will introduce the dashboard as the interactive default
+  for the first group of external beta testers.
+- **After the beta:** fix problems reported by testers in 0.1.x. Use their
+  feedback to decide which workspace features belong in 0.2.0.
+- **Long-term goal:** reach 1.0.0 with predictable commands, documented
+  compatibility guarantees and a tested upgrade path.
+
+Future versions describe proposed scope. Dates and intervening releases
+depend on testing and feedback.
+
+[current]: https://github.com/iop098321qwe/bloodflow/releases/tag/v0.0.3
+
+### Preparing for the new default
+
+On 0.0.3, choose the interface that matches your workflow:
+
+```sh
+bloodflow --cli --dirty .
+bloodflow --json .
+bloodflow --tui .
+```
+
+Use `--cli` in scripts that expect a table, especially inside tmux or
+another environment that supplies a terminal. Check `bloodflow --help`
+before migrating machines running older versions. Existing JSON consumers
+can keep using `--json`.
+
 ## Released milestones
+
+### 0.0.3 — Compatibility and foundation
+
+- Added `--cli` and explained conflicting output flags before scanning.
+- Improved `--doctor` guidance for Git failures and optional shortcuts.
+- Stabilized scan diagnostics and kept healthy results when Git returns
+  malformed detached HEAD data.
+- Compared the new table and JSON results with 0.0.2 on shared fixtures.
+  Tested the portable executable and upgrades from both signed Arch packages.
+
+### Earlier releases
 
 - **0.0.1 — Local repository dashboard.** Table and JSON output, an opt-in
   dashboard, tmux and Lazygit integration, and signed Arch packages.
@@ -12,33 +54,73 @@ same local scan. Keep scanning offline and read-only throughout.
   terminal recovery, diagnostics, shortcut help, path copying, project
   shells and package upgrade tests. Bare `bloodflow` still prints a table.
 
-## Proposed milestones
+## Next milestone: 0.1.0 — Dashboard First beta
 
-The earlier roadmap identified 0.0.3, 0.1.0 and 1.0.0. The intervening
-milestones below are new proposals. Combine or skip them as evidence warrants.
-Only the transition to the new default depends on shipping `--cli` first.
+**Goal:** a first-time tester can install BloodFlow, find a dirty checkout,
+open a project, return to the dashboard and report a problem without help
+from a maintainer.
 
-### 0.0.3 — Explicit table output
+### 1. Choose the right interface
 
-Add `--cli` for the existing one-shot table. Keep bare `bloodflow` unchanged.
-Reject conflicting modes as usage errors. Show script authors how to switch
-to `bloodflow --cli` before the interactive default changes.
+- Open the dashboard when both input and output are supported terminals.
+  Print the table when either stream is redirected or the terminal is
+  known to lack dashboard support.
+- Honor explicit `--cli`, `--json` and `--tui` requests. Explain why an
+  explicit dashboard request fails when the terminal cannot support it.
+- Preserve roots, filters and sorting. Allow `--refresh` only when the
+  selected interface is the dashboard. Keep informational commands fast.
 
-**Ready when:** with and without `--cli`, stdout, stderr and exit status
-match for clean, dirty, empty and partially failed scans in a terminal and
-through a pipe. Existing `--json` and `--tui` tests still pass.
+**Verify:** exercise all four terminal and redirected stream combinations,
+files, pipes, pseudo-terminals and unsupported terminals. Compare one-shot
+results with 0.0.3, including partial failures and exit codes.
 
-### 0.1.0 — Dashboard by default
+### 2. Make the first session understandable
 
-After `--cli` ships, publish migration examples and announce the change.
-With no explicit mode, open the dashboard only when standard input and
-output are both terminals. Preserve table output if either is redirected.
-Keep help, version and diagnostics independent of dashboard startup.
+Show the scan location, repository counts, active filters and refresh
+status. Keep help and quit visible. Distinguish an empty directory from
+an empty filter and from a scan failure. Give a recovery step for each.
 
-**Ready when:** tests cover all four input/output combinations, explicit
-modes, roots, filters, `--refresh`, small terminals and Ctrl+C. Document
-what happens when a terminal cannot display the dashboard. Users can
-restore the old behavior with `bloodflow --cli`.
+**Verify:** start with an empty directory, a mixed workspace and an
+unreadable root. Resize across the minimum dimensions, open help, clear a
+filter and quit. Repeat with only Git available.
+
+### 3. Keep daily work reliable
+
+Preserve selection across refreshes. Protect existing tmux sessions and
+busy panes. Keep clipboard and launcher failures local to those actions.
+Restore terminal state after normal exits, interrupts and failed launches.
+
+**Verify:** exercise tmux inside and outside a session, missing tools,
+timeouts and disappearing checkouts. Compare scans up to 1,000 repositories
+with the previous release. Check memory, descriptors and child processes
+over 1,000 refreshes. Investigate regressions before inviting testers.
+
+### 4. Prepare distribution and feedback
+
+- Start with Arch Linux and Omarchy on x86_64. Record tested environments
+  and known limitations. Verify the portable executable on a clean system.
+- Test both Arch packages on fresh installs and upgrades from 0.0.3 and
+  0.0.2. Rehearse the intended minor version in isolation; the current
+  patch rehearsal alone cannot validate the change to 0.1.0.
+- Publish installation, rollback and migration instructions. Provide a
+  beta walkthrough, issue templates and a private security reporting route.
+  Tell testers to redact private paths and repository names from reports.
+
+**Beta release gate:** a new tester completes the walkthrough using only
+the published instructions. All required checks pass. Resolve known data
+loss, unintended writes, serious security issues, crashes, broken installs,
+terminal corruption and incompatible script output before distribution.
+Document lesser issues with workarounds and follow-up priorities.
+
+## After the first beta
+
+### 0.1.x — Stabilize daily use
+
+Prioritize reproducible failures from the beta. Add a regression test for
+each fix where practical and verify it in the affected environment. Publish
+patches as needed. Review recurring requests before committing to 0.2.0.
+
+## Proposed milestones through 1.0.0
 
 ### 0.2.0 — Find the right checkout
 
@@ -111,13 +193,14 @@ There is no requirement to fill every minor version before 1.0.0.
    next cycle. Confirm the automatic version updates are present.
 2. Choose a user outcome and acceptance tests. Before 1.0, reserve patches
    for small compatible changes and minors for larger milestones or changes
-   to defaults. If a fix takes 0.0.3, move `--cli` to the next suitable patch.
+   to defaults. Revisit milestone numbers when scope changes.
 3. Branch each item from `develop`, test, review CI, merge and clean up.
    Use Conventional Commits. Explain breaking changes and migration steps.
 4. Check `node .versionrc.cjs` and `npx commit-and-tag-version --dry-run`.
    Resolve any difference between the preview and agreed scope before
    naming the release branch. Rehearse the intended version in isolation.
-   For the next upgrade test, cover signed `0.0.2-1` packages.
+   Check both Arch variants against the previous signed release and any
+   older upgrade paths promised for the milestone.
 5. After review and merge to `main`, the maintainer runs `verg`. Leave
    version files, changelog and tag to release tooling. Verify publication
    using `docs/packaging.md` before marking the milestone released.
